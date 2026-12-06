@@ -45,6 +45,14 @@ Do not use `npm audit fix --force` blindly: npm currently proposes downgrading e
 - No user-agent spoofing, certificate exception, web-security reduction or separate backend was introduced. The live website probe is separate from deterministic CI checks.
 - The existing packaging dependency findings remain unchanged; no new dependencies were added.
 
+## Google sign-in follow-up
+
+- The user's screenshot showed Google's browser/JavaScript rejection inside the sign-in view. The app has JavaScript enabled; Google's [supported-browser guidance](https://support.google.com/accounts/answer/7675428) explicitly lists embedded browsers among unsupported sign-in environments.
+- Google account navigation/popups now produce a local restriction warning and Return to ChatGPT action instead of entering that dead end. No browser-identity spoofing, credential/cookie transfer or security relaxation is used.
+- Tests cover classification of Google authentication versus lookalike hosts and a native popup attempt that is intercepted before any Google navigation, followed by successful recovery to the synthetic ChatGPT home page.
+- Layout measurement no longer depends on an animation frame, which can pause when another window fully covers the overlay. The full native suite passes with the earlier overlay still running; sixteen focused tests, type checking, lint and production build also pass.
+- OpenAI's documented optional Password > Add route is provided as a manual alternative for eligible accounts. The agent has not changed account security settings or entered credentials. Actual email/password login and restart recognition remain unverified until the user completes them.
+
 ## Not verified in chunk 1
 
 ChatGPT embedding/sign-in, tray behavior, opacity, global shortcuts, window persistence, workspaces, imports, context transfer and automation are future chunks. No Windows 10 verification, Antigravity editor launch, installer build or installer acceptance is claimed.

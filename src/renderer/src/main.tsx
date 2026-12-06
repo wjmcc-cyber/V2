@@ -21,23 +21,21 @@ function App(): React.JSX.Element {
   }, [])
 
   useLayoutEffect(() => {
-    let frame = 0
     const report = (): void => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        const bounds = viewport.current?.getBoundingClientRect()
-        if (!bounds) return
-        void window.contextOverlay.setProviderBounds({
-          x: Math.round(bounds.x), y: Math.round(bounds.y),
-          width: Math.round(bounds.width), height: Math.round(bounds.height)
-        }).catch(() => { /* A native resize can briefly precede the DOM layout measurement. */ })
-      })
+      // Animation frames can pause when another window fully covers the overlay.
+      // Measure after the React commit so the native browser can still be placed.
+      const bounds = viewport.current?.getBoundingClientRect()
+      if (!bounds) return
+      void window.contextOverlay.setProviderBounds({
+        x: Math.round(bounds.x), y: Math.round(bounds.y),
+        width: Math.round(bounds.width), height: Math.round(bounds.height)
+      }).catch(() => { /* A native resize can briefly precede the DOM layout measurement. */ })
     }
     const observer = new ResizeObserver(report)
     if (viewport.current) observer.observe(viewport.current)
     window.addEventListener('resize', report)
     report()
-    return () => { observer.disconnect(); window.removeEventListener('resize', report); cancelAnimationFrame(frame) }
+    return () => { observer.disconnect(); window.removeEventListener('resize', report) }
   }, [provider, windowState, error])
 
   function providerAction(action: () => Promise<void>): void {
@@ -68,7 +66,7 @@ function App(): React.JSX.Element {
       <div className="toolbar" role="toolbar" aria-label="Window controls">
         <button type="button" disabled={!provider?.canGoBack} onClick={() => providerAction(() => window.contextOverlay.goBackInChatGPT())}>Back</button>
         <button type="button" onClick={() => providerAction(() => window.contextOverlay.retryChatGPT())}>
-          {provider?.status === 'failed' ? 'Retry ChatGPT' : 'Reload ChatGPT'}
+          {provider?.signInWarning ? 'Return to ChatGPT' : provider?.status === 'failed' ? 'Retry ChatGPT' : 'Reload ChatGPT'}
         </button>
         <button type="button" onClick={() => providerAction(() => window.contextOverlay.openChatGPTInBrowser())}>Open in browser</button>
         <button type="button" aria-label="Always on top" aria-pressed={windowState?.alwaysOnTop ?? false}
@@ -78,6 +76,7 @@ function App(): React.JSX.Element {
         <button type="button" disabled={!windowState?.closeToTray} onClick={() => { void hide() }}>Hide to tray</button>
       </div>
       {(error || windowState?.storageError) && <p className="controls-error" role="alert">{error || windowState?.storageError}</p>}
+      {provider?.signInWarning && <p className="controls-error" role="alert">{provider.signInWarning}</p>}
       <div className="provider-status" role="status" aria-live="polite">
         <span className={`status-dot ${provider?.status === 'failed' ? 'failed' : ''}`} aria-hidden="true" />
         <span>{provider?.message || 'Preparing ChatGPT…'}{provider?.popupCount ? ' A sign-in window is open.' : ''}</span>

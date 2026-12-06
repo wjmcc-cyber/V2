@@ -72,6 +72,14 @@ async function checkProvider(overlay: OverlayWindow, phase: string): Promise<voi
     await local.executeJavaScript('window.contextOverlay.dismissPendingLink()')
     await until(() => provider.getState().pendingExternalHost === null)
 
+    await remote.executeJavaScript("void window.open('https://accounts.google.com/', '_blank')", true)
+    await until(() => Boolean(provider.getState().signInWarning), 'unsupported Google sign-in warning')
+    assert.equal(provider.popups.size, 0)
+    assert.notEqual(new URL(remote.getURL()).hostname, 'accounts.google.com')
+    await until(async () => await local.executeJavaScript("Boolean(Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Return to ChatGPT'))"), 'return from unsupported sign-in')
+    await local.executeJavaScript("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Return to ChatGPT').click()")
+    await until(() => provider.getState().signInWarning === null && provider.getState().status === 'ready', 'return to ChatGPT recovers')
+
     const blocked = `${new URL(remote.getURL()).origin}/blocked`
     await remote.loadURL(blocked).catch(() => {})
     await until(() => provider.getState().status === 'failed', 'HTTP failure fallback')

@@ -5,7 +5,7 @@ export const CHATGPT_PARTITION = 'persist:context-overlay-chatgpt'
 const CHATGPT_HOSTS = new Set(['chatgpt.com', 'www.chatgpt.com'])
 const SIGN_IN_HOSTS = new Set([
   'auth.openai.com', 'auth0.openai.com',
-  'accounts.google.com', 'login.microsoftonline.com', 'login.live.com',
+  'login.microsoftonline.com', 'login.live.com',
   'appleid.apple.com', 'account.apple.com'
 ])
 
@@ -27,7 +27,7 @@ export function validateFixtureOrigin(value: string): string {
   return url.origin
 }
 
-export function providerDestination(value: string, fixtureOrigin?: string): 'chatgpt' | 'sign-in' | 'external' | 'blocked' {
+export function providerDestination(value: string, fixtureOrigin?: string): 'chatgpt' | 'sign-in' | 'restricted-sign-in' | 'external' | 'blocked' {
   if (fixtureOrigin) {
     try {
       if (new URL(value).origin === validateFixtureOrigin(fixtureOrigin)) return 'chatgpt'
@@ -36,6 +36,7 @@ export function providerDestination(value: string, fixtureOrigin?: string): 'cha
   const url = safeHttpsUrl(value)
   if (!url) return 'blocked'
   if (CHATGPT_HOSTS.has(url.hostname)) return 'chatgpt'
+  if (url.hostname === 'accounts.google.com') return 'restricted-sign-in'
   if (SIGN_IN_HOSTS.has(url.hostname)) return 'sign-in'
   return 'external'
 }

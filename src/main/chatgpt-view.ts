@@ -18,7 +18,7 @@ export class ChatGPTView {
   private loadTimer: ReturnType<typeof setTimeout> | undefined
   private state: ProviderState = {
     status: 'loading', page: 'chatgpt', canGoBack: false,
-    message: 'Connecting to ChatGPT…', pendingExternalHost: null, popupCount: 0
+    message: 'Connecting to ChatGPT…', pendingExternalHost: null, popupCount: 0, signInWarning: null
   }
 
   constructor(parent: BrowserWindow, changed: (state: ProviderState) => void, fixtureOrigin?: string) {
@@ -49,7 +49,7 @@ export class ChatGPTView {
 
   async retry(): Promise<void> {
     if (this.disposed) return
-    if (this.state.status === 'failed') await this.navigateHome()
+    if (this.state.status === 'failed' || this.state.signInWarning) await this.navigateHome()
     else this.view.webContents.reload()
   }
 
@@ -131,6 +131,17 @@ export class ChatGPTView {
   }
 
   private offerExternal(value: string): void {
+    if (providerDestination(value, this.fixtureOrigin) === 'restricted-sign-in') {
+      clearTimeout(this.loadTimer)
+      this.mainDocumentFailed = true
+      this.pendingLink = null
+      this.update({
+        status: 'ready', pendingExternalHost: null,
+        message: 'Google sign-in is unavailable inside this embedded browser.',
+        signInWarning: 'Google blocks sign-in in embedded browsers. If your account supports an OpenAI password, use the email/password option. Otherwise use Open in browser; its login stays separate from the overlay.'
+      })
+      return
+    }
     const url = safeHttpsUrl(value)
     if (!url) {
       this.update({ message: 'This link uses an unsupported address and was blocked.' })
@@ -202,7 +213,7 @@ export class ChatGPTView {
       this.mainDocumentFailed = false
       this.pendingLink = null
       clearTimeout(this.loadTimer)
-      this.update({ status: 'loading', pendingExternalHost: null, page: providerDestination(url, this.fixtureOrigin) === 'sign-in' ? 'sign-in' : 'chatgpt', message: 'Loading ChatGPT…' })
+      this.update({ status: 'loading', pendingExternalHost: null, signInWarning: null, page: providerDestination(url, this.fixtureOrigin) === 'sign-in' ? 'sign-in' : 'chatgpt', message: 'Loading ChatGPT…' })
       this.loadTimer = setTimeout(() => {
         this.update({ message: 'This is taking longer than usual. You can wait, retry, or open ChatGPT in your browser.' })
       }, 30_000)

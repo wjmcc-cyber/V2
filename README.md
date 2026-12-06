@@ -72,7 +72,13 @@ The embedded ChatGPT view and its sign-in popups share `persist:context-overlay-
 
 **Back** navigates within the embedded site. **Reload ChatGPT** reloads its current page; after a loading failure, **Retry ChatGPT** opens the ChatGPT home page to recover. The main conversation area is a native `WebContentsView`, not an iframe. The toolbar, notices and footer stay outside its measured bounds.
 
-ChatGPT, OpenAI authentication, and explicitly recognized Google, Microsoft and Apple sign-in origins can navigate inside sandboxed views/popups. Other HTTPS destinations are offered in a local **Open link** notice rather than launched automatically. Unsupported protocols, local-file navigation and URLs containing credentials are blocked. No provider page or popup receives the app's preload bridge.
+ChatGPT, OpenAI authentication, and explicitly recognized Microsoft and Apple sign-in origins can navigate inside sandboxed views/popups. Google sign-in is intercepted with an explanation and **Return to ChatGPT** recovery action because Google disallows embedded authentication. Other HTTPS destinations are offered in a local **Open link** notice rather than launched automatically. Unsupported protocols, local-file navigation and URLs containing credentials are blocked. No provider page or popup receives the app's preload bridge.
+
+### Google sign-in limitation
+
+Google may show a generic “browser doesn't support JavaScript” rejection even though the overlay runs JavaScript. Its [supported-browser policy](https://support.google.com/accounts/answer/7675428) excludes embedded browsers. The app does not spoof a supported browser or bypass this restriction, and it does not pass Google OAuth callback URLs into another browser.
+
+For an eligible account, OpenAI documents an alternative: sign into ChatGPT in your normal browser, open **Settings > Security and login > Password**, and use **Add** if offered. Complete that credential setup yourself. Then return to the overlay, choose **Return to ChatGPT**, select Log in, and try the email/OpenAI-password option rather than Continue with Google. If Add is absent or disabled, the option is not available for your account. See [OpenAI's password instructions](https://help.openai.com/en/articles/4936828-resetting-or-changing-your-chatgpt-password). This route still needs verification on your account; browser fallback remains separate from the embedded session.
 
 Embedded sign-in can be restricted by OpenAI, identity providers, account policies or browser checks. A loaded page is not proof of a working login. If the site rejects embedding, use **Open in browser** to open the fixed ChatGPT home page in your normal browser. That browser has a separate session: signing in there does not sign into the overlay, and it cannot support the overlay's future automatic context features. The app does not bypass browser restrictions, change its user agent, weaken certificates or disable web security.
 

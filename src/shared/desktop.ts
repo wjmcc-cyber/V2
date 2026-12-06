@@ -23,6 +23,7 @@ export interface ProviderState {
   message: string
   pendingExternalHost: string | null
   popupCount: number
+  signInWarning: string | null
 }
 
 export interface DesktopWindowState {

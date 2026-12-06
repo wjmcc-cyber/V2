@@ -4,9 +4,14 @@ import { providerDestination, providerViewBounds, safeHttpsUrl, validateFixtureO
 
 test('ChatGPT and explicitly supported identity origins can stay embedded', () => {
   for (const url of ['https://chatgpt.com/', 'https://www.chatgpt.com/c/example', 'https://auth.openai.com/log-in',
-    'https://accounts.google.com/', 'https://login.microsoftonline.com/', 'https://appleid.apple.com/']) {
+    'https://login.microsoftonline.com/', 'https://appleid.apple.com/']) {
     assert.ok(['chatgpt', 'sign-in'].includes(providerDestination(url)))
   }
+})
+
+test('Google OAuth is recognized as unsupported inside the embedded browser', () => {
+  assert.equal(providerDestination('https://accounts.google.com/o/oauth2/v2/auth'), 'restricted-sign-in')
+  assert.equal(providerDestination('https://accounts.google.com.evil.example/'), 'external')
 })
 
 test('lookalike and unrelated HTTPS origins require an external-browser decision', () => {
