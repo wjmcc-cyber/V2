@@ -4,7 +4,7 @@ A personal Windows desktop app for ChatGPT and reusable project context.
 
 ## Current status
 
-Chunks 1–3 of 10 are implemented: the floating desktop window now embeds the real ChatGPT website in an isolated persistent browser session, with Back, Reload/Retry, supported sign-in popups and browser fallback. The anonymous ChatGPT page has been verified on Windows; actual account sign-in and its restart persistence still need the user's manual check. Opacity, shortcuts, workspaces, imports and context transfer are not implemented yet.
+Chunks 1–3 of 10 are implemented: the floating desktop window now embeds the real ChatGPT website in an isolated persistent browser session, with Back, Reload/Retry, supported sign-in popups and browser fallback. Manual account sign-in and continued recognition after a process restart were verified on Windows on December 6, 2026, for the tested account. Provider restrictions and session expiry still apply. Opacity, shortcuts, workspaces, imports and context transfer are not implemented yet.
 
 **ChatGPT only:** sign into the embedded website using your existing account. There are no other providers, custom provider URLs, API keys, included subscriptions, backend services, app telemetry or app analytics. ChatGPT's website connects directly to OpenAI and its services and follows their own data practices.
 

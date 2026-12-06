@@ -12,7 +12,7 @@
 
 1. **Foundation (complete):** inspect environment; pin compatible dependencies; create Electron/React shell, build commands, Windows CI and feature branch. Check types, lint, build and actual desktop launch.
 2. **Native window (complete; hardware checks noted in validation):** floating/resizable window, Always on top, visible-monitor restoration, persisted bounds, tray and close-to-tray behavior.
-3. **ChatGPT integration (implemented; account verification pending):** sandboxed WebContentsView, persistent browser session, supported navigation/sign-in popups, loading/errors/retry/external fallback. The real anonymous ChatGPT page loads on Windows. The user must complete account sign-in and confirm behavior after restart before account persistence is claimed.
+3. **ChatGPT integration (verified for the tested account):** sandboxed WebContentsView, persistent browser session, supported navigation/sign-in popups, loading/errors/retry/external fallback. The user completed sign-in manually; the signed-in interface was observed again after stopping and relaunching the app on December 6, 2026. Google embedded authentication remains unsupported, and other account/provider policies can differ.
 4. **Opacity:** native 20–100% slider, live changes, percentage/reset, main-process validation, persistence and tray recovery; verify with ChatGPT visible on Windows.
 5. **Shortcut/settings:** Ctrl+Shift+Space, configuration, persistence, conflict recovery and conversation preservation.
 6. **Workspaces:** create/rename/select/confirmed deletion, instructions, notes, attachment references and automation preferences; validated atomic JSON outside the repository.

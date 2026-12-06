@@ -51,7 +51,15 @@ Do not use `npm audit fix --force` blindly: npm currently proposes downgrading e
 - Google account navigation/popups now produce a local restriction warning and Return to ChatGPT action instead of entering that dead end. No browser-identity spoofing, credential/cookie transfer or security relaxation is used.
 - Tests cover classification of Google authentication versus lookalike hosts and a native popup attempt that is intercepted before any Google navigation, followed by successful recovery to the synthetic ChatGPT home page.
 - Layout measurement no longer depends on an animation frame, which can pause when another window fully covers the overlay. The full native suite passes with the earlier overlay still running; sixteen focused tests, type checking, lint and production build also pass.
-- OpenAI's documented optional Password > Add route is provided as a manual alternative for eligible accounts. The agent has not changed account security settings or entered credentials. Actual email/password login and restart recognition remain unverified until the user completes them.
+- OpenAI's documented optional Password > Add route is provided as a manual alternative for eligible accounts. The agent has not changed account security settings or entered credentials. The actual authentication method used by the user was not inspected; the persistence observation below does not establish email/password or Google OAuth compatibility.
+
+## Account persistence observed on December 6, 2026
+
+- The user completed account sign-in manually. The signed-in ChatGPT profile controls and account-specific sidebar were observed inside Context Overlay.
+- The running processes were matched to this project's exact Electron executable, stopped, and the app was relaunched using `npm start` with the existing normal user-data profile. The prior instance was confirmed absent before the successful relaunch.
+- The new native window again displayed the signed-in ChatGPT profile controls and account-specific sidebar without requesting another sign-in. Login persistence across that process restart is verified for this account and profile.
+- This check used process termination rather than the tray's graceful Quit action. Graceful storage flushing remains covered separately by the synthetic native lifecycle checks. Session expiry and provider-specific sign-in restrictions still apply.
+- Only this generic result is recorded in Git; account identifiers, chat contents, credentials and browser storage are excluded.
 
 ## Not verified in chunk 1
 
