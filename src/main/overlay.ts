@@ -1,0 +1,225 @@
+import { app, BrowserWindow, ipcMain, Menu, screen, Tray } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { fitWindowBounds, MIN_HEIGHT, MIN_WIDTH } from './window-state.ts'
+import type { Bounds, SavedWindowState } from './window-state.ts'
+import type { DesktopWindowState } from '../shared/desktop'
+import { WindowStore } from './window-store.ts'
+import { isTrustedWindowSender, requireBoolean } from './ipc-policy.ts'
+import { createTrayIcon } from './tray-icon.ts'
+
+export class OverlayWindow {
+  readonly window: BrowserWindow
+  tray: Tray | null = null
+  trayMenu: Menu | null = null
+  private store: WindowStore
+  private expectedUrl: string
+  private storageError: string | null
+  private loadWarning: string | null
+  private closingForQuit = false
+  private publishPending = false
+  private timer: ReturnType<typeof setTimeout> | undefined
+
+  constructor(store: WindowStore, saved: SavedWindowState, error: string | null) {
+    this.store = store
+    this.storageError = null
+    this.loadWarning = error
+    const bounds = fitWindowBounds(saved.bounds, this.workAreas())
+    const devUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined
+    if (devUrl && new URL(devUrl).origin !== 'http://127.0.0.1:5173') throw new Error('Unexpected development URL')
+    this.expectedUrl = devUrl || pathToFileURL(join(__dirname, '../renderer/index.html')).href
+    this.window = new BrowserWindow({
+      title: 'Context Overlay', ...bounds,
+      minWidth: Math.min(MIN_WIDTH, bounds.width), minHeight: Math.min(MIN_HEIGHT, bounds.height),
+      alwaysOnTop: saved.alwaysOnTop, resizable: true, minimizable: true, maximizable: true,
+      backgroundColor: '#101820', show: false, icon: createTrayIcon(),
+      webPreferences: {
+        preload: join(__dirname, '../preload/index.cjs'),
+        nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true
+      }
+    })
+    this.window.setMenu(null)
+    this.window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    this.window.webContents.on('will-navigate', event => event.preventDefault())
+    this.window.once('ready-to-show', () => {
+      if (saved.maximized) this.window.maximize()
+      this.window.show()
+      if (saved.alwaysOnTop) this.window.setAlwaysOnTop(true, 'pop-up-menu')
+    })
+    this.createTray()
+    this.window.on('close', event => {
+      if (this.closingForQuit) return
+      event.preventDefault()
+      if (this.tray && !this.tray.isDestroyed()) this.hide()
+      else app.quit() // Flush settings before closing if Windows cannot provide a tray icon.
+    })
+    this.window.on('closed', () => { if (!this.closingForQuit) app.quit() })
+    this.window.on('move', () => this.scheduleSave())
+    this.window.on('resize', () => this.scheduleSave())
+    this.window.on('maximize', () => this.scheduleSave())
+    this.window.on('unmaximize', () => this.scheduleSave())
+    this.window.on('show', () => this.queuePublish())
+    this.window.on('hide', () => this.queuePublish())
+    this.window.on('minimize', () => this.queuePublish())
+    this.window.on('restore', () => this.queuePublish())
+    this.window.on('always-on-top-changed', () => this.queuePublish())
+    screen.on('display-removed', this.repairDisplay)
+    screen.on('display-added', this.repairDisplay)
+    screen.on('display-metrics-changed', this.repairDisplay)
+    this.registerIpc()
+  }
+
+  async load(): Promise<void> {
+    const shown = new Promise<void>(resolve => this.window.once('ready-to-show', () => resolve()))
+    await this.window.loadURL(this.expectedUrl)
+    await shown
+    await this.persist()
+  }
+
+  getState(): DesktopWindowState {
+    return {
+      alwaysOnTop: this.window.isAlwaysOnTop(), visible: this.window.isVisible(),
+      closeToTray: this.tray !== null && !this.tray.isDestroyed(), storageError: this.storageError || this.loadWarning
+    }
+  }
+
+  show(): void {
+    if (this.window.isMinimized()) this.window.restore()
+    this.repairDisplay()
+    this.window.show()
+    this.window.focus()
+  }
+
+  hide(): void {
+    if (!this.tray || this.tray.isDestroyed()) throw new Error('Tray is unavailable; use minimize instead')
+    void this.persist()
+    this.window.hide()
+  }
+
+  async setAlwaysOnTop(value: unknown): Promise<DesktopWindowState> {
+    const enabled = requireBoolean(value)
+    // The taskbar-relative floating level can reset topmost state on Windows.
+    // This is the lowest Electron level that avoids that taskbar reordering.
+    this.window.setAlwaysOnTop(enabled, enabled ? 'pop-up-menu' : 'normal')
+    if (this.window.isAlwaysOnTop() !== enabled) throw new Error('Windows could not change Always on top')
+    await this.persist()
+    return this.getState()
+  }
+
+  async persist(): Promise<void> {
+    clearTimeout(this.timer)
+    if (this.window.isDestroyed()) return
+    try {
+      const snapshot: SavedWindowState = {
+        version: 1, bounds: this.window.getNormalBounds(),
+        alwaysOnTop: this.window.isAlwaysOnTop(), maximized: this.window.isMaximized()
+      }
+      await this.store.save(snapshot)
+      this.storageError = null
+    } catch {
+      this.storageError = 'Window settings could not be saved. Check the application data folder.'
+    }
+    this.publish()
+  }
+
+  prepareToQuit(): void {
+    this.closingForQuit = true
+    clearTimeout(this.timer)
+    screen.removeListener('display-removed', this.repairDisplay)
+    screen.removeListener('display-added', this.repairDisplay)
+    screen.removeListener('display-metrics-changed', this.repairDisplay)
+    this.tray?.destroy()
+    this.tray = null
+  }
+
+  private workAreas(): Bounds[] {
+    const primary = screen.getPrimaryDisplay()
+    return [primary.workArea, ...screen.getAllDisplays().filter(display => display.id !== primary.id).map(display => display.workArea)]
+  }
+
+  private repairDisplay = (): void => {
+    if (this.window.isDestroyed()) return
+    const normal = this.window.getNormalBounds()
+    const fitted = fitWindowBounds(normal, this.workAreas())
+    this.window.setMinimumSize(Math.min(MIN_WIDTH, fitted.width), Math.min(MIN_HEIGHT, fitted.height))
+    if ((Object.keys(fitted) as (keyof Bounds)[]).some(key => normal[key] !== fitted[key])) {
+      const maximized = this.window.isMaximized()
+      if (maximized) this.window.unmaximize()
+      this.window.setBounds(fitted)
+      if (maximized) this.window.maximize()
+      this.scheduleSave()
+    }
+  }
+
+  private scheduleSave(): void {
+    if (this.closingForQuit) return
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => { void this.persist() }, 250)
+  }
+
+  private createTray(): void {
+    try {
+      this.tray = new Tray(createTrayIcon())
+      this.tray.setToolTip('Context Overlay')
+      this.tray.on('double-click', () => this.show())
+      this.updateTray()
+    } catch {
+      this.tray?.destroy()
+      this.tray = null
+    }
+  }
+
+  private updateTray(): void {
+    if (!this.tray || this.tray.isDestroyed() || this.window.isDestroyed()) return
+    const visible = this.window.isVisible() && !this.window.isMinimized()
+    this.trayMenu = Menu.buildFromTemplate([
+      { id: 'toggle', label: visible ? 'Hide overlay' : 'Show overlay', click: () => visible ? this.hide() : this.show() },
+      { id: 'always-on-top', label: 'Always on top', type: 'checkbox', checked: this.window.isAlwaysOnTop(),
+        click: item => { void this.setAlwaysOnTop(item.checked) } },
+      { type: 'separator' },
+      { id: 'quit', label: 'Quit Context Overlay', click: () => app.quit() }
+    ])
+    this.tray.setContextMenu(this.trayMenu)
+  }
+
+  private publish(): void {
+    if (this.window.isDestroyed()) return
+    this.updateTray()
+    if (!this.window.webContents.isDestroyed()) this.window.webContents.send('window:state-changed', this.getState())
+  }
+
+  private queuePublish(): void {
+    if (this.publishPending || this.closingForQuit) return
+    this.publishPending = true
+    // Native window notifications may fire before the Windows state change has completed.
+    // Rebuild the native tray menu after that call unwinds, rather than re-entering it.
+    setImmediate(() => {
+      this.publishPending = false
+      if (!this.closingForQuit) this.publish()
+    })
+  }
+
+  private registerIpc(): void {
+    const trusted = (event: IpcMainInvokeEvent): void => {
+      if (!isTrustedWindowSender(event.sender.id, this.window.webContents.id,
+        event.senderFrame === this.window.webContents.mainFrame,
+        event.senderFrame?.url || '', this.expectedUrl)) throw new Error('Untrusted IPC sender')
+    }
+    const noArguments = (args: unknown[]): void => { if (args.length) throw new Error('Unexpected arguments') }
+    ipcMain.handle('window:get-state', (event, ...args: unknown[]) => {
+      trusted(event); noArguments(args); return this.getState()
+    })
+    ipcMain.handle('window:set-always-on-top', (event, ...args: unknown[]) => {
+      trusted(event)
+      if (args.length !== 1) throw new Error('Expected one boolean')
+      return this.setAlwaysOnTop(args[0])
+    })
+    ipcMain.handle('window:hide', (event, ...args: unknown[]) => {
+      trusted(event); noArguments(args); this.hide()
+    })
+    ipcMain.handle('window:quit', (event, ...args: unknown[]) => {
+      trusted(event); noArguments(args); setImmediate(() => app.quit())
+    })
+  }
+}

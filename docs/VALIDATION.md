@@ -8,7 +8,7 @@ Host: Windows 11 x64 (build 26200). Development runtime: Node.js 24.23.0 and npm
 - Production main, sandboxed preload and React renderer build successfully.
 - The native Windows smoke check launches Electron and confirms React rendered, the read-only preload bridge is present, and Node globals are unavailable in the renderer.
 - The development command launches successfully; its styled welcome screen was visually inspected on the native Windows desktop. Smoke launches use a separate temporary user-data directory to avoid cache contention with an open development preview.
-- `npm test` currently discovers zero unit tests. This is not feature-test coverage; focused unit tests will be introduced with the features they exercise.
+- At chunk 1, `npm test` discovered zero unit tests; chunk 2 adds focused tests below.
 - A clean `npm ci` installation is checked before publishing this chunk.
 - Windows CI is included; its remote outcome must be reported separately from local checks.
 
@@ -17,6 +17,22 @@ Host: Windows 11 x64 (build 26200). Development runtime: Node.js 24.23.0 and npm
 `npm audit --omit=dev` reports zero vulnerabilities in production dependencies. The full audit currently reports 12 findings in development/packaging dependencies (11 moderate, 1 high), inherited from the latest stable electron-builder 26 toolchain. Compatible `npm audit fix` does not resolve them. The high finding is in transitive `tar`; moderate findings include `glob` and `minimatch` and their dependent packaging packages.
 
 Do not use `npm audit fix --force` blindly: npm currently proposes downgrading electron-builder to an older major version. Do not introduce cross-major transitive overrides without packaging compatibility checks. Reassess the packaging toolchain and these findings before installer acceptance in chunk 10. They are not shipped as app production dependencies, but remain a build-tool risk. Keep this work on the feature branch pending review.
+
+## Chunk 2: floating window and tray
+
+- Ten focused tests cover removed-monitor restoration, negative monitor coordinates, small displays, spanning windows, invalid settings, serialized atomic writes, corrupt/oversized settings, write-failure recovery, trusted IPC senders and boolean validation.
+- Native Windows lifecycle checks launch four separate Electron processes with isolated synthetic data. They exercise the actual React pin button in both directions, renderer/tray state synchronization, rejected invalid IPC, hide/show without recreating the page, close-to-tray, minimize/restore, maximization, restart restoration, native tray Quit, off-screen recovery and corrupt-settings warnings.
+- The visible toolbar was checked on the Windows desktop: clicking Always on top changes the control from Off to On and completes normally. The native getter is also asserted in the automated checks.
+- A desktop check exposed Electron's default taskbar-relative floating level losing its topmost flag on this host. The app uses the documented `pop-up-menu` level, the lowest level above the Windows taskbar, for pinning and restores the normal level when unpinned. Restoration reapplies the level after showing/maximizing. See [Electron window levels](https://www.electronjs.org/docs/latest/api/browser-window#winsetalwaysontopflag-level-relativelevel) and its [Windows taskbar reordering implementation](https://github.com/electron/electron/blob/v45.6.1/shell/browser/native_window_views.cc#L1956). Window restoration remains constrained to the display work area.
+- Native smoke checks deliberately allow their windows to appear: hiding the child process at startup can change Windows visibility behavior and invalidate visual/lifecycle assertions. They do not use the real application's browser data.
+- No new package dependencies were added. The existing packaging-tool audit findings remain pending chunk 10.
+
+## Remaining manual Windows checks
+
+- With the overlay pinned, focus and use another normal application and confirm that the overlay remains above it; unpin and confirm ordinary window stacking. The desktop automation tool timed out while switching applications, so this particular visual focus check is not claimed as completed.
+- Inspect the C icon in the Windows tray/hidden-icons area and operate its menu by hand. The native tray object, real menu callbacks and Quit exit are covered by automation; direct desktop interaction with the Windows tray is not claimed as verified.
+- Physically disconnect/reconnect a monitor and change display scaling while the app is visible and hidden. Removed-monitor geometry and native startup recovery are tested with synthetic bounds; no physical display reconfiguration is claimed.
+- Windows 10 and installer acceptance remain unverified.
 
 ## Not verified in chunk 1
 

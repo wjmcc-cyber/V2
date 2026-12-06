@@ -4,7 +4,7 @@ A personal Windows desktop app for ChatGPT and reusable project context.
 
 ## Current status
 
-Chunk 1 of 10: Electron + TypeScript + React + Vite desktop foundation. The window displays a development welcome screen. ChatGPT embedding, login, tray, opacity, shortcuts, workspaces, imports and context transfer are not implemented yet.
+Chunks 1–2 of 10: the desktop foundation and native floating-window controls. The window supports Always on top, tray hide/show/quit, and saved size, position and maximized state. ChatGPT embedding, login, opacity, shortcuts, workspaces, imports and context transfer are not implemented yet.
 
 **ChatGPT only:** use your existing ChatGPT account once sign-in is implemented. There are no other providers, custom provider URLs, API keys, included subscriptions, backend services, telemetry or analytics.
 
@@ -57,14 +57,26 @@ npm.cmd start
 npm.cmd run dist:win
 ```
 
-`test` currently discovers no feature unit tests; those arrive with the corresponding features. `test:smoke` must follow `build`: it launches the actual Electron app, checks the rendered React heading, preload bridge and Node isolation, then exits. `start` opens the production build. Close the window or press Ctrl+C in the development terminal to stop development.
+`test` runs focused tests for monitor placement, atomic settings persistence and IPC validation. `test:smoke` must follow `build`: it launches real Electron processes using isolated temporary data to check the toolbar, native pin, tray actions, close-to-tray, minimize/restore, restart persistence, off-screen recovery, corrupt-settings warnings and Node isolation. `start` opens the production build. Use the tray's Quit action or press Ctrl+C in the development terminal to stop development; closing the window hides it to the tray.
+
+## Window and tray controls
+
+- Drag the Windows title bar or app header, and resize from the window edges. The normal minimum size is 480 × 400; a smaller display work area takes precedence so the window remains reachable.
+- Toggle **Always on top** in the toolbar or tray menu to keep the overlay above normal application windows. It defaults to off and is saved across restarts.
+- **Hide to tray** or the title-bar close button hides the existing window without resetting its page. Minimize uses the normal Windows taskbar behavior.
+- Right-click the mint C tray icon for **Show overlay / Hide overlay**, **Always on top**, and **Quit Context Overlay**. Double-click the tray icon to restore and focus the window. Windows may place this icon under the taskbar's hidden-icons arrow.
+- **Quit Context Overlay** saves settings and exits. If tray creation fails, Hide is disabled and closing quits safely instead.
+- Size, position and maximized state are saved. If monitors or display scaling change, the window is fitted inside an available display work area.
+- Launching another copy brings the existing overlay forward instead of opening another window.
+
+The tray's opacity recovery action will arrive with chunk 4's native opacity control.
 
 `dist:win` is configured to produce an unsigned x64 NSIS installer in `release/`. Packaging acceptance belongs to chunk 10; an installer is not claimed as verified until that check runs. Installation may show an unsigned-app warning.
 
 ## Architecture and data
 
 - `src/main/`: trusted Electron lifecycle and native window.
-- `src/preload/`: sandbox-compatible, read-only app identity bridge; no privileged IPC yet.
+- `src/preload/`: sandbox-compatible, typed bridge for app identity and a small set of window controls.
 - `src/renderer/`: local React interface with a content security policy.
 - `src/shared/`: TypeScript contracts.
 - `docs/`: requirements, decisions and progress.
@@ -72,7 +84,7 @@ npm.cmd run dist:win
 
 Node integration is disabled, context isolation and sandboxing are enabled, navigation and popups from the local UI are denied, and permissions are denied by default. The future ChatGPT view will be separate from the trusted app UI and will not receive the preload bridge.
 
-Electron's user-data directory is `%APPDATA%\Context Overlay`. Runtime sessions, future settings, workspaces and copied imports belong there, outside this repository. This scaffold has no workspace persistence or imported files. Logs must never include credentials, cookies, prompts or document contents.
+Electron's user-data directory is `%APPDATA%\Context Overlay`. Window preferences are written atomically to `window.json` there. Runtime sessions, future workspaces and copied imports also belong outside this repository. This build has no workspace persistence or imported files. Native IPC accepts only the exact trusted local page's main frame, validates arguments, and exposes no arbitrary filesystem or IPC access. Logs must never include credentials, cookies, prompts or document contents.
 
 ## Troubleshooting
 
@@ -80,7 +92,9 @@ Electron's user-data directory is `%APPDATA%\Context Overlay`. Runtime sessions,
 - **PowerShell blocks npm.ps1:** use `npm.cmd` as shown above.
 - **Port 5173 is occupied:** stop the conflicting development server and retry; a fixed loopback origin is deliberate.
 - **Blank window or build error:** run `npm.cmd ci`, then `npm.cmd run build`, and inspect the terminal error.
-- **ChatGPT is missing:** this is expected in chunk 1. Embedding and real sign-in testing are scheduled for chunk 3.
+- **ChatGPT is missing:** this is expected through chunk 2. Embedding and real sign-in testing are scheduled for chunk 3.
+- **The app disappeared after closing:** check the tray or its hidden-icons arrow; choose Show overlay. Launching the app again also restores the existing window.
+- **Window settings could not be saved:** check free disk space and access to `%APPDATA%\Context Overlay`; the app displays a warning when persistence fails.
 
 ## Toolchain decisions
 

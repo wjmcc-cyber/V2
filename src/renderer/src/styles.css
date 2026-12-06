@@ -1,8 +1,8 @@
-:root { font-family: 'Segoe UI', sans-serif; color: #e8eff1; background: #101820; font-synthesis: none; text-rendering: optimizeLegibility; }
+:root { font-family: 'Segoe UI', sans-serif; color: #e8eff1; background: #101820; font-synthesis: none; text-rendering: optimizeLegibility; color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 .shell { min-height: 100vh; display: flex; flex-direction: column; }
-header { padding: 22px 28px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #29343e; }
+header { padding: 22px 28px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #29343e; -webkit-app-region: drag; }
 .brand { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 600; }
 .brand-mark { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid #75c9bb; border-radius: 9px; color: #9fe1d5; }
 .service { font-size: 12px; background: #20332f; padding: 6px 12px; border-radius: 20px; color: #a9dacc; }
@@ -16,3 +16,13 @@ h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
 .status p { color: #adbdc7; font-size: 14px; line-height: 1.65; margin: 0; }
 .details { margin-top: 24px; display: flex; gap: 10px 24px; flex-wrap: wrap; font-size: 12px; color: #9aaebc; }
 footer { padding: 18px 28px; border-top: 1px solid #29343e; color: #91a4b1; font-size: 11px; display: flex; justify-content: space-between; gap: 12px; }
+.toolbar { display: flex; align-items: center; gap: 10px; padding: 12px 28px; border-bottom: 1px solid #29343e; flex-wrap: wrap; }
+button { font: inherit; font-size: 13px; border: 1px solid #465b68; border-radius: 8px; color: #e8eff1; background: #1c2b35; padding: 9px 12px; cursor: pointer; -webkit-app-region: no-drag; }
+button span { margin-left: 10px; color: #adbdc7; }
+button[aria-pressed="true"] { background: #23463e; border-color: #8acfbf; }
+button[aria-pressed="true"] span { color: #b9f0df; }
+button:focus-visible { outline: 2px solid #a8e8d7; outline-offset: 3px; }
+button:hover:not(:disabled) { border-color: #a8e8d7; }
+button:disabled { opacity: 0.5; cursor: default; }
+.controls-error { padding: 12px 28px; margin: 0; color: #ffcfaa; background: #37271f; font-size: 13px; }
+@media (max-width: 560px) { header, .toolbar { padding: 14px 20px; } main { padding: 28px 24px; } footer { flex-direction: column; padding: 14px 20px; } }

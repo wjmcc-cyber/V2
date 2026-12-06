@@ -10,8 +10,8 @@
 
 ## Build sequence
 
-1. **Foundation (current):** inspect environment; pin compatible dependencies; create Electron/React shell, build commands, Windows CI and feature branch. Check types, lint, build and actual desktop launch.
-2. **Native window:** floating/resizable window, Always on top, visible-monitor restoration, persisted bounds, tray and close-to-tray behavior.
+1. **Foundation (complete):** inspect environment; pin compatible dependencies; create Electron/React shell, build commands, Windows CI and feature branch. Check types, lint, build and actual desktop launch.
+2. **Native window (complete; hardware checks noted in validation):** floating/resizable window, Always on top, visible-monitor restoration, persisted bounds, tray and close-to-tray behavior.
 3. **ChatGPT integration:** sandboxed WebContentsView, persistent account session, supported navigation/sign-in, loading/errors/retry/external fallback. Establish actual embedding feasibility before dependent automation.
 4. **Opacity:** native 20–100% slider, live changes, percentage/reset, main-process validation, persistence and tray recovery; verify with ChatGPT visible on Windows.
 5. **Shortcut/settings:** Ctrl+Shift+Space, configuration, persistence, conflict recovery and conversation preservation.
