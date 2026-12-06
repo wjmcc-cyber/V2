@@ -20,18 +20,21 @@ function clickTray(overlay: OverlayWindow, id: string): void {
 }
 
 async function checkProviderGeometry(overlay: OverlayWindow): Promise<void> {
-  await until(() => overlay.provider.view.getVisible(), 'native browser visible after layout')
-  const slot = await overlay.window.webContents.executeJavaScript(`(() => {
+  // Opening/closing settings changes DOM layout before ResizeObserver's IPC arrives.
+  // Wait for the native child to match that layout, rather than reading old bounds.
+  await until(async () => {
+    if (!overlay.provider.view.getVisible()) return false
+    const slot = await overlay.window.webContents.executeJavaScript(`(() => {
     const slot = document.querySelector('.provider-viewport').getBoundingClientRect();
     const toolbar = document.querySelector('.toolbar').getBoundingClientRect();
     const footer = document.querySelector('footer').getBoundingClientRect();
     return { left: slot.left, top: slot.top, width: slot.width, height: slot.height, toolbarBottom: toolbar.bottom, footerTop: footer.top };
   })()`)
-  const native = overlay.provider.view.getBounds()
-  assert.equal(native.x, Math.round(slot.left))
-  assert.equal(native.y, Math.round(slot.top))
-  assert.ok(Math.abs(native.width - slot.width) <= 1 && Math.abs(native.height - slot.height) <= 1)
-  assert.ok(native.y >= slot.toolbarBottom && native.y + native.height <= Math.round(slot.footerTop) + 1)
+    const native = overlay.provider.view.getBounds()
+    return native.x === Math.round(slot.left) && native.y === Math.round(slot.top) &&
+      Math.abs(native.width - slot.width) <= 1 && Math.abs(native.height - slot.height) <= 1 &&
+      native.y >= slot.toolbarBottom && native.y + native.height <= Math.round(slot.footerTop) + 1
+  }, 'native browser matches current layout')
 }
 
 async function checkOpacity(overlay: OverlayWindow): Promise<void> {
