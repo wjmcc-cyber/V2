@@ -34,6 +34,39 @@ async function checkProviderGeometry(overlay: OverlayWindow): Promise<void> {
   assert.ok(native.y >= slot.toolbarBottom && native.y + native.height <= Math.round(slot.footerTop) + 1)
 }
 
+async function checkOpacity(overlay: OverlayWindow): Promise<void> {
+  const window = overlay.window
+  const execute = (code: string): Promise<unknown> => window.webContents.executeJavaScript(code)
+  const near = (value: number): boolean => Math.abs(window.getOpacity() - value) < 0.005
+  // Use the native slider's events, exercising React, preload, IPC and Windows together.
+  for (const percent of [20, 50, 73, 100]) {
+    await execute(`(() => {
+      const slider = document.querySelector('#opacity');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '${percent}');
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      slider.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`)
+    await until(() => near(percent / 100), `native opacity ${percent}%`)
+    await until(async () => await execute("document.querySelector('output').textContent") === `${percent}%`, 'opacity percentage display')
+    await checkProviderGeometry(overlay)
+  }
+  assert.equal(await execute("window.contextOverlay.setOpacity('50').then(() => false, () => true)"), true)
+  assert.ok(near(1), 'Rejected IPC leaves native opacity unchanged')
+  await execute('window.contextOverlay.setOpacity(-1)')
+  assert.ok(near(0.2), 'IPC clamps opacity at 20%')
+  await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Reset to 100%').click()")
+  await until(() => near(1), 'toolbar opacity reset')
+  await execute('window.contextOverlay.setOpacity(2)')
+  assert.ok(near(1), 'IPC clamps opacity at 100%')
+  await execute('window.contextOverlay.setOpacity(0.2)')
+  overlay.hide()
+  clickTray(overlay, 'restore-opacity')
+  await until(() => near(1) && window.isVisible(), 'tray opacity recovery restores visible window')
+  await until(async () => await execute("document.querySelector('output').textContent") === '100%', 'tray reset synchronizes toolbar')
+  await execute('window.contextOverlay.setOpacity(0.5)')
+  console.log('Native opacity check passed: live slider, visible embedded view, range validation, toolbar reset and hidden-window tray recovery.')
+}
+
 async function checkProvider(overlay: OverlayWindow, phase: string): Promise<void> {
   const provider = overlay.provider
   const remote = provider.view.webContents
@@ -136,6 +169,7 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
 
   if (phase === 'write') {
     await until(async () => await execute("document.querySelector('button[aria-label=\"Always on top\"]')?.disabled") === false, 'initial toolbar enabled')
+    await checkOpacity(overlay)
     await execute("document.querySelector('button[aria-label=\"Always on top\"]').click()")
     await until(() => window.isAlwaysOnTop(), 'native pin from toolbar')
     await until(async () => await execute("document.querySelector('button[aria-label=\"Always on top\"]')?.getAttribute('aria-pressed')") === 'true')
@@ -161,6 +195,7 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     assert.equal(overlay.trayMenu?.getMenuItemById('toggle')?.label, 'Show overlay')
     clickTray(overlay, 'toggle')
     await until(() => window.isVisible())
+    assert.ok(Math.abs(window.getOpacity() - 0.5) < 0.005, 'Opacity survives hide and show')
     assert.equal(window.webContents.id, originalContents)
     assert.equal(await execute('window.__smokeMarker'), 'conversation-preserved')
     assert.equal(overlay.provider.view.webContents.id, originalProvider)
@@ -192,6 +227,8 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     await until(() => window.isMaximized())
     assert.deepEqual(window.getNormalBounds(), expected, 'Bounds survive a new process')
     assert.equal(window.isAlwaysOnTop(), true, 'Always on top survives a new process')
+    assert.ok(Math.abs(window.getOpacity() - 0.5) < 0.005, 'Opacity survives a new process')
+    await until(async () => await execute("document.querySelector('output').textContent") === '50%', 'restarted opacity display')
     assert.equal(overlay.getState().storageError, null)
     console.log('Desktop restart check passed: normal bounds, maximized state and pin restored; requesting tray Quit.')
     clickTray(overlay, 'quit')
@@ -204,6 +241,7 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     console.log('Desktop off-screen recovery check passed: complete window restored within the work area.')
   } else if (phase === 'corrupt') {
     assert.equal(window.isAlwaysOnTop(), false)
+    assert.equal(window.getOpacity(), 1)
     assert.ok(overlay.getState().storageError, 'Corrupt settings produce a visible warning')
     console.log('Desktop corrupt-settings check passed: safe defaults and warning.')
   } else {

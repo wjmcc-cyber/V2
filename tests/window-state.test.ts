@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fitWindowBounds, parseWindowState } from '../src/main/window-state.ts'
+import { DEFAULT_STATE, fitWindowBounds, normalizeOpacity, parseWindowState } from '../src/main/window-state.ts'
 
 const primary = { x: 0, y: 0, width: 1920, height: 1040 }
 
@@ -31,4 +31,21 @@ test('settings reject malformed types, unsafe bounds and unsupported versions', 
     { version: 1, alwaysOnTop: false, maximized: false, bounds: { x: 0, y: 0, width: Infinity, height: 600 } }]) {
     assert.throws(() => parseWindowState(value))
   }
+})
+
+test('opacity rejects nonnumeric and nonfinite input, and clamps finite input to a usable range', () => {
+  for (const value of ['0.5', null, undefined, true, {}, NaN, Infinity, -Infinity]) {
+    assert.throws(() => normalizeOpacity(value))
+  }
+  assert.equal(normalizeOpacity(-100), 0.2)
+  assert.equal(normalizeOpacity(10), 1)
+  assert.equal(normalizeOpacity(0.57), 0.57)
+})
+
+test('old settings migrate to full opacity while saved opacity remains bounded', () => {
+  const old = { version: 1, alwaysOnTop: true, maximized: false }
+  assert.deepEqual(parseWindowState(old), { ...old, opacity: 1 })
+  assert.equal(parseWindowState({ ...DEFAULT_STATE, opacity: 0.43 }).opacity, 0.43)
+  assert.equal(parseWindowState({ ...old, opacity: 0 }).opacity, 0.2)
+  assert.throws(() => parseWindowState({ ...old, opacity: '20%' }))
 })

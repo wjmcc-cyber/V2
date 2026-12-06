@@ -4,7 +4,7 @@ A personal Windows desktop app for ChatGPT and reusable project context.
 
 ## Current status
 
-Chunks 1–3 of 10 are implemented: the floating desktop window now embeds the real ChatGPT website in an isolated persistent browser session, with Back, Reload/Retry, supported sign-in popups and browser fallback. Manual account sign-in and continued recognition after a process restart were verified on Windows on December 6, 2026, for the tested account. Provider restrictions and session expiry still apply. Opacity, shortcuts, workspaces, imports and context transfer are not implemented yet.
+Chunks 1–4 of 10 are implemented: the floating desktop window embeds the real ChatGPT website in an isolated persistent browser session, with Back, Reload/Retry, supported sign-in popups, browser fallback and native 20–100% whole-window opacity. Manual account sign-in and continued recognition after a process restart were verified on Windows on December 6, 2026, for the tested account. Provider restrictions and session expiry still apply. Shortcuts, workspaces, imports and context transfer are not implemented yet.
 
 **ChatGPT only:** sign into the embedded website using your existing account. There are no other providers, custom provider URLs, API keys, included subscriptions, backend services, app telemetry or app analytics. ChatGPT's website connects directly to OpenAI and its services and follows their own data practices.
 
@@ -88,13 +88,14 @@ Camera, microphone, location, device access and notifications are denied in the 
 
 - Drag the Windows title bar or app header, and resize from the window edges. The normal minimum size is 480 × 400; a smaller display work area takes precedence so the window remains reachable.
 - Toggle **Always on top** in the toolbar or tray menu to keep the overlay above normal application windows. It defaults to off and is saved across restarts.
+- Drag **Opacity** between 20% and 100%, or focus it and use the arrow keys. The percentage updates live; **Reset to 100%** restores full opacity. Windows applies opacity to the entire native window, including ChatGPT. The setting defaults to 100% and survives hide/show and restarts.
 - **Hide to tray** or the title-bar close button hides the existing window without resetting its page. Minimize uses the normal Windows taskbar behavior.
-- Right-click the mint C tray icon for **Show overlay / Hide overlay**, **Always on top**, and **Quit Context Overlay**. Double-click the tray icon to restore and focus the window. Windows may place this icon under the taskbar's hidden-icons arrow.
+- Right-click the mint C tray icon for **Show overlay / Hide overlay**, **Always on top**, **Restore opacity to 100%**, and **Quit Context Overlay**. Opacity recovery restores full opacity and shows/focuses the window, even when hidden or minimized. Double-click the tray icon to restore and focus the window. Windows may place this icon under the taskbar's hidden-icons arrow.
 - **Quit Context Overlay** saves settings and exits. If tray creation fails, Hide is disabled and closing quits safely instead.
 - Size, position and maximized state are saved. If monitors or display scaling change, the window is fitted inside an available display work area.
 - Launching another copy brings the existing overlay forward instead of opening another window.
 
-The tray's opacity recovery action will arrive with chunk 4's native opacity control.
+Opacity changes pass through validated main-process IPC to Electron's [native window opacity API](https://www.electronjs.org/docs/latest/api/browser-window#winsetopacityopacity-windows-macos). Finite values are clamped to 20–100%; nonnumeric/nonfinite inputs are rejected. Disk writes are debounced while dragging and flushed on hide or Quit. Older settings without opacity migrate to 100%.
 
 `dist:win` is configured to produce an unsigned x64 NSIS installer in `release/`. Packaging acceptance belongs to chunk 10; an installer is not claimed as verified until that check runs. Installation may show an unsigned-app warning.
 

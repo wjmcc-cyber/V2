@@ -4,11 +4,17 @@ export interface SavedWindowState {
   bounds?: Bounds
   alwaysOnTop: boolean
   maximized: boolean
+  opacity: number
 }
 
 export const MIN_WIDTH = 480
 export const MIN_HEIGHT = 400
-export const DEFAULT_STATE: SavedWindowState = { version: 1, alwaysOnTop: false, maximized: false }
+export const DEFAULT_STATE: SavedWindowState = { version: 1, alwaysOnTop: false, maximized: false, opacity: 1 }
+
+export function normalizeOpacity(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Expected finite opacity')
+  return Math.min(1, Math.max(0.2, value))
+}
 
 export function isBounds(value: unknown): value is Bounds {
   if (!value || typeof value !== 'object') return false
@@ -28,6 +34,7 @@ export function parseWindowState(value: unknown): SavedWindowState {
   }
   return {
     version: 1, alwaysOnTop: state.alwaysOnTop, maximized: state.maximized,
+    opacity: state.opacity === undefined ? 1 : normalizeOpacity(state.opacity),
     ...(state.bounds ? { bounds: { ...state.bounds as Bounds } } : {})
   }
 }

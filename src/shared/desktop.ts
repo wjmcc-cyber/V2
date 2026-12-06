@@ -3,6 +3,7 @@ export interface DesktopInfo {
   readonly integration: 'ChatGPT'
   getWindowState(): Promise<DesktopWindowState>
   setAlwaysOnTop(value: boolean): Promise<DesktopWindowState>
+  setOpacity(value: number): Promise<DesktopWindowState>
   hideWindow(): Promise<void>
   quit(): Promise<void>
   onWindowStateChanged(listener: (state: DesktopWindowState) => void): () => void
@@ -27,6 +28,7 @@ export interface ProviderState {
 }
 
 export interface DesktopWindowState {
+  opacity: number
   alwaysOnTop: boolean
   visible: boolean
   closeToTray: boolean

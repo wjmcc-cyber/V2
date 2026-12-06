@@ -57,6 +57,12 @@ function App(): React.JSX.Element {
     catch { setError('The tray is unavailable. Use the minimize button instead.') }
   }
 
+  function changeOpacity(percent: number): void {
+    // Main-process notifications are authoritative; don't apply potentially stale IPC replies.
+    void window.contextOverlay.setOpacity(percent / 100)
+      .catch(() => setError('Opacity could not be changed. Please try again.'))
+  }
+
   return (
     <div className="shell">
       <header>
@@ -74,6 +80,15 @@ function App(): React.JSX.Element {
           Always on top <span>{windowState?.alwaysOnTop ? 'On' : 'Off'}</span>
         </button>
         <button type="button" disabled={!windowState?.closeToTray} onClick={() => { void hide() }}>Hide to tray</button>
+      </div>
+      <div className="opacity-controls">
+        <label htmlFor="opacity">Opacity</label>
+        <input id="opacity" type="range" min="20" max="100" step="1"
+          value={Math.round((windowState?.opacity ?? 1) * 100)} disabled={!windowState}
+          aria-valuetext={`${Math.round((windowState?.opacity ?? 1) * 100)} percent`}
+          onChange={event => changeOpacity(Number(event.currentTarget.value))} />
+        <output htmlFor="opacity">{Math.round((windowState?.opacity ?? 1) * 100)}%</output>
+        <button type="button" disabled={!windowState} onClick={() => changeOpacity(100)}>Reset to 100%</button>
       </div>
       {(error || windowState?.storageError) && <p className="controls-error" role="alert">{error || windowState?.storageError}</p>}
       {provider?.signInWarning && <p className="controls-error" role="alert">{provider.signInWarning}</p>}
@@ -97,7 +112,7 @@ function App(): React.JSX.Element {
       </main>
       <footer>
         <span>{!windowState ? 'Loading window preferences...' : windowState.closeToTray ? 'Closing hides to tray. Use tray > Quit Context Overlay to exit.' : 'Closing quits the app.'}</span>
-        <span>Development preview · Step 3 of 10</span>
+        <span>Development preview · Step 4 of 10</span>
       </footer>
     </div>
   )

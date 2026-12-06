@@ -61,6 +61,15 @@ Do not use `npm audit fix --force` blindly: npm currently proposes downgrading e
 - This check used process termination rather than the tray's graceful Quit action. Graceful storage flushing remains covered separately by the synthetic native lifecycle checks. Session expiry and provider-specific sign-in restrictions still apply.
 - Only this generic result is recorded in Git; account identifiers, chat contents, credentials and browser storage are excluded.
 
+## Chunk 4: native opacity (December 6, 2026)
+
+- Type checking, lint and the production build pass. All 18 focused tests pass, including numeric/finite opacity validation, range clamping, migration of old settings to 100%, and atomic persistence of a fractional opacity value.
+- The native Windows fixture suite passes all four process phases. Actual React slider events produce native window opacity at 20%, 50%, 73% and 100%, while the embedded `WebContentsView` stays visible and correctly placed. Nonnumeric IPC is rejected; finite out-of-range IPC is clamped. Windows opacity assertions allow less than 0.005 native rounding tolerance.
+- The toolbar Reset action restores 100%. The real tray menu callback restores 100%, shows a hidden window and synchronizes the displayed percentage. Hide/show and a separate process restart preserve 50% opacity; the restarted percentage reads 50%. Corrupt settings restore 100%. Existing browser-session, pin, bounds and tray lifecycle checks still pass.
+- In the normal signed-in app, the real ChatGPT page was visually checked at 100%, 48% and 20%. Content underneath became visible through both the local controls and the ChatGPT browser area. A native slider drag changed the display to 71%; clicking Reset restored the visible window to 100%. The app was left open at full opacity. No chat was sent or account settings changed, and no account screenshots or browser data are committed.
+- Opacity uses `BrowserWindow.setOpacity`, rather than CSS transparency. Changes apply immediately; settings writes are debounced during movement and flushed on hide/Quit. Main-process sender and argument validation also covers the new IPC channel. No dependencies were added.
+- Direct hand operation of the Windows tray remains a manual check as described above; automated recovery uses the actual native menu callback. Existing hardware, Windows 10 and installer limitations remain unchanged.
+
 ## Not verified in chunk 1
 
 ChatGPT embedding/sign-in, tray behavior, opacity, global shortcuts, window persistence, workspaces, imports, context transfer and automation are future chunks. No Windows 10 verification, Antigravity editor launch, installer build or installer acceptance is claimed.

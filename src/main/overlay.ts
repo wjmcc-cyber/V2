@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, Menu, screen, Tray } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { fitWindowBounds, MIN_HEIGHT, MIN_WIDTH } from './window-state.ts'
+import { fitWindowBounds, MIN_HEIGHT, MIN_WIDTH, normalizeOpacity } from './window-state.ts'
 import type { Bounds, SavedWindowState } from './window-state.ts'
 import type { DesktopWindowState } from '../shared/desktop'
 import { WindowStore } from './window-store.ts'
@@ -42,6 +42,7 @@ export class OverlayWindow {
       }
     })
     this.window.setMenu(null)
+    this.window.setOpacity(saved.opacity)
     this.window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     this.window.webContents.on('will-navigate', event => event.preventDefault())
     this.window.once('ready-to-show', () => {
@@ -86,6 +87,7 @@ export class OverlayWindow {
   getState(): DesktopWindowState {
     return {
       alwaysOnTop: this.window.isAlwaysOnTop(), visible: this.window.isVisible(),
+      opacity: this.window.getOpacity(),
       closeToTray: this.tray !== null && !this.tray.isDestroyed(), storageError: this.storageError || this.loadWarning
     }
   }
@@ -113,13 +115,21 @@ export class OverlayWindow {
     return this.getState()
   }
 
+  setOpacity(value: unknown): DesktopWindowState {
+    this.window.setOpacity(normalizeOpacity(value))
+    this.scheduleSave()
+    this.publish()
+    return this.getState()
+  }
+
   async persist(): Promise<void> {
     clearTimeout(this.timer)
     if (this.window.isDestroyed()) return
     try {
       const snapshot: SavedWindowState = {
         version: 1, bounds: this.window.getNormalBounds(),
-        alwaysOnTop: this.window.isAlwaysOnTop(), maximized: this.window.isMaximized()
+        alwaysOnTop: this.window.isAlwaysOnTop(), maximized: this.window.isMaximized(),
+        opacity: this.window.getOpacity()
       }
       await this.store.save(snapshot)
       this.storageError = null
@@ -184,6 +194,7 @@ export class OverlayWindow {
       { id: 'toggle', label: visible ? 'Hide overlay' : 'Show overlay', click: () => visible ? this.hide() : this.show() },
       { id: 'always-on-top', label: 'Always on top', type: 'checkbox', checked: this.window.isAlwaysOnTop(),
         click: item => { void this.setAlwaysOnTop(item.checked) } },
+      { id: 'restore-opacity', label: 'Restore opacity to 100%', click: () => { this.setOpacity(1); this.show() } },
       { type: 'separator' },
       { id: 'quit', label: 'Quit Context Overlay', click: () => app.quit() }
     ])
@@ -224,6 +235,11 @@ export class OverlayWindow {
     })
     ipcMain.handle('window:hide', (event, ...args: unknown[]) => {
       trusted(event); noArguments(args); this.hide()
+    })
+    ipcMain.handle('window:set-opacity', (event, ...args: unknown[]) => {
+      trusted(event)
+      if (args.length !== 1) throw new Error('Expected one opacity value')
+      return this.setOpacity(args[0])
     })
     ipcMain.handle('window:quit', (event, ...args: unknown[]) => {
       trusted(event); noArguments(args); setImmediate(() => app.quit())
