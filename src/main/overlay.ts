@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, screen, Tray } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, screen, Tray } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -9,10 +9,12 @@ import { WindowStore } from './window-store.ts'
 import { isTrustedWindowSender, requireBoolean } from './ipc-policy.ts'
 import { createTrayIcon } from './tray-icon.ts'
 import { ChatGPTView } from './chatgpt-view.ts'
+import { OverlayShortcut } from './shortcut.ts'
 
 export class OverlayWindow {
   readonly window: BrowserWindow
   readonly provider: ChatGPTView
+  readonly shortcut: OverlayShortcut
   tray: Tray | null = null
   trayMenu: Menu | null = null
   private store: WindowStore
@@ -43,6 +45,7 @@ export class OverlayWindow {
     })
     this.window.setMenu(null)
     this.window.setOpacity(saved.opacity)
+    this.shortcut = new OverlayShortcut(globalShortcut, saved.shortcut, () => this.toggle())
     this.window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     this.window.webContents.on('will-navigate', event => event.preventDefault())
     this.window.once('ready-to-show', () => {
@@ -88,6 +91,7 @@ export class OverlayWindow {
     return {
       alwaysOnTop: this.window.isAlwaysOnTop(), visible: this.window.isVisible(),
       opacity: this.window.getOpacity(),
+      shortcut: this.shortcut.preferred, activeShortcut: this.shortcut.active, shortcutError: this.shortcut.error,
       closeToTray: this.tray !== null && !this.tray.isDestroyed(), storageError: this.storageError || this.loadWarning
     }
   }
@@ -103,6 +107,19 @@ export class OverlayWindow {
     if (!this.tray || this.tray.isDestroyed()) throw new Error('Tray is unavailable; use minimize instead')
     void this.persist()
     this.window.hide()
+  }
+
+  toggle(): void {
+    if (this.closingForQuit || this.window.isDestroyed()) return
+    if (!this.window.isVisible() || this.window.isMinimized()) this.show()
+    else if (this.tray && !this.tray.isDestroyed()) this.hide()
+    else this.window.minimize()
+  }
+
+  async setShortcut(value: unknown): Promise<DesktopWindowState> {
+    this.shortcut.configure(value)
+    await this.persist()
+    return this.getState()
   }
 
   async setAlwaysOnTop(value: unknown): Promise<DesktopWindowState> {
@@ -129,7 +146,7 @@ export class OverlayWindow {
       const snapshot: SavedWindowState = {
         version: 1, bounds: this.window.getNormalBounds(),
         alwaysOnTop: this.window.isAlwaysOnTop(), maximized: this.window.isMaximized(),
-        opacity: this.window.getOpacity()
+        opacity: this.window.getOpacity(), shortcut: this.shortcut.preferred
       }
       await this.store.save(snapshot)
       this.storageError = null
@@ -141,6 +158,7 @@ export class OverlayWindow {
 
   prepareToQuit(): void {
     this.closingForQuit = true
+    this.shortcut.dispose()
     clearTimeout(this.timer)
     this.provider.dispose()
     screen.removeListener('display-removed', this.repairDisplay)
@@ -191,7 +209,8 @@ export class OverlayWindow {
     if (!this.tray || this.tray.isDestroyed() || this.window.isDestroyed()) return
     const visible = this.window.isVisible() && !this.window.isMinimized()
     this.trayMenu = Menu.buildFromTemplate([
-      { id: 'toggle', label: visible ? 'Hide overlay' : 'Show overlay', click: () => visible ? this.hide() : this.show() },
+      { id: 'toggle', label: visible ? 'Hide overlay' : 'Show overlay', click: () => this.toggle() },
+      { label: this.shortcut.active ? `Shortcut: ${this.shortcut.active}` : 'Shortcut unavailable — change it in the app', enabled: false },
       { id: 'always-on-top', label: 'Always on top', type: 'checkbox', checked: this.window.isAlwaysOnTop(),
         click: item => { void this.setAlwaysOnTop(item.checked) } },
       { id: 'restore-opacity', label: 'Restore opacity to 100%', click: () => { this.setOpacity(1); this.show() } },
@@ -240,6 +259,11 @@ export class OverlayWindow {
       trusted(event)
       if (args.length !== 1) throw new Error('Expected one opacity value')
       return this.setOpacity(args[0])
+    })
+    ipcMain.handle('window:set-shortcut', (event, ...args: unknown[]) => {
+      trusted(event)
+      if (args.length !== 1) throw new Error('Expected one shortcut')
+      return this.setShortcut(args[0])
     })
     ipcMain.handle('window:quit', (event, ...args: unknown[]) => {
       trusted(event); noArguments(args); setImmediate(() => app.quit())

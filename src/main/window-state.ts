@@ -1,3 +1,5 @@
+import { DEFAULT_SHORTCUT, parseShortcut } from './shortcut.ts'
+
 export interface Bounds { x: number; y: number; width: number; height: number }
 export interface SavedWindowState {
   version: 1
@@ -5,11 +7,12 @@ export interface SavedWindowState {
   alwaysOnTop: boolean
   maximized: boolean
   opacity: number
+  shortcut: string
 }
 
 export const MIN_WIDTH = 480
 export const MIN_HEIGHT = 400
-export const DEFAULT_STATE: SavedWindowState = { version: 1, alwaysOnTop: false, maximized: false, opacity: 1 }
+export const DEFAULT_STATE: SavedWindowState = { version: 1, alwaysOnTop: false, maximized: false, opacity: 1, shortcut: DEFAULT_SHORTCUT }
 
 export function normalizeOpacity(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Expected finite opacity')
@@ -35,6 +38,7 @@ export function parseWindowState(value: unknown): SavedWindowState {
   return {
     version: 1, alwaysOnTop: state.alwaysOnTop, maximized: state.maximized,
     opacity: state.opacity === undefined ? 1 : normalizeOpacity(state.opacity),
+    shortcut: state.shortcut === undefined ? DEFAULT_SHORTCUT : parseShortcut(state.shortcut),
     ...(state.bounds ? { bounds: { ...state.bounds as Bounds } } : {})
   }
 }

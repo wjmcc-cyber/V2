@@ -4,6 +4,7 @@
 
 - Working name: Context Overlay; repository: context-overlay-windows.
 - ChatGPT only, with the user's existing ChatGPT account.
+- Default show/hide shortcut: Ctrl+L, as requested by the user; Ctrl+Shift+Space remains a configurable alternative to the original default.
 - Remove Claude, Gemini, custom provider URLs, the provider selector and multiple-provider infrastructure from the original specification.
 - All remaining enumerated requirements remain in scope.
 - Build in small verified chunks. Do not describe planned features as working.
@@ -14,7 +15,7 @@
 2. **Native window (complete; hardware checks noted in validation):** floating/resizable window, Always on top, visible-monitor restoration, persisted bounds, tray and close-to-tray behavior.
 3. **ChatGPT integration (verified for the tested account):** sandboxed WebContentsView, persistent browser session, supported navigation/sign-in popups, loading/errors/retry/external fallback. The user completed sign-in manually; the signed-in interface was observed again after stopping and relaunching the app on December 6, 2026. Google embedded authentication remains unsupported, and other account/provider policies can differ.
 4. **Opacity (implemented; validation in VALIDATION.md):** native 20–100% slider, live changes, percentage/reset, main-process validation, persistence and tray recovery. Windows checks cover native opacity with the embedded view visible, restart restoration and recovery from a hidden window.
-5. **Shortcut/settings:** Ctrl+Shift+Space, configuration, persistence, conflict recovery and conversation preservation.
+5. **Shortcut/settings (implemented; validation in VALIDATION.md):** global Ctrl+L toggle, editable shortcut with Ctrl+Shift+Space alternative, saved preference, registration/conflict recovery and conversation preservation. Old bindings stay active until a replacement registers successfully; quitting releases the binding.
 6. **Workspaces:** create/rename/select/confirmed deletion, instructions, notes, attachment references and automation preferences; validated atomic JSON outside the repository.
 7. **Imports:** picking/drop, local copies, metadata/removal, bounded responsive text/PDF extraction and image references; distinguish saved files from actual ChatGPT attachments.
 8. **Manual context:** labelled predictable assembly, preview/copy, explicit manual attachment instructions and focused context tests.

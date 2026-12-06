@@ -4,6 +4,7 @@ export interface DesktopInfo {
   getWindowState(): Promise<DesktopWindowState>
   setAlwaysOnTop(value: boolean): Promise<DesktopWindowState>
   setOpacity(value: number): Promise<DesktopWindowState>
+  setShortcut(value: string): Promise<DesktopWindowState>
   hideWindow(): Promise<void>
   quit(): Promise<void>
   onWindowStateChanged(listener: (state: DesktopWindowState) => void): () => void
@@ -28,6 +29,9 @@ export interface ProviderState {
 }
 
 export interface DesktopWindowState {
+  shortcut: string
+  activeShortcut: string | null
+  shortcutError: string | null
   opacity: number
   alwaysOnTop: boolean
   visible: boolean

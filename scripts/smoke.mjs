@@ -52,6 +52,9 @@ try {
   if (live) {
     await run('live')
   } else {
+  await writeFile(join(directory, 'window.json'), JSON.stringify({
+    version: 1, alwaysOnTop: false, maximized: false, opacity: 1, shortcut: 'Ctrl+Alt+Shift+F10'
+  }))
   await run('write')
   await run('restore')
   await writeFile(join(directory, 'window.json'), JSON.stringify({

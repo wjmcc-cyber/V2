@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, screen } from 'electron'
+import { app, globalShortcut, screen } from 'electron'
 import type { OverlayWindow } from './overlay.ts'
 import { fitWindowBounds } from './window-state.ts'
 
@@ -65,6 +65,49 @@ async function checkOpacity(overlay: OverlayWindow): Promise<void> {
   await until(async () => await execute("document.querySelector('output').textContent") === '100%', 'tray reset synchronizes toolbar')
   await execute('window.contextOverlay.setOpacity(0.5)')
   console.log('Native opacity check passed: live slider, visible embedded view, range validation, toolbar reset and hidden-window tray recovery.')
+}
+
+async function checkShortcut(overlay: OverlayWindow): Promise<void> {
+  const window = overlay.window
+  const execute = (code: string): Promise<unknown> => window.webContents.executeJavaScript(code)
+  assert.equal(overlay.getState().activeShortcut, 'Ctrl+Alt+Shift+F10')
+  assert.equal(globalShortcut.isRegistered('Ctrl+Alt+Shift+F10'), true)
+  const remote = overlay.provider.view.webContents
+  const originalId = remote.id
+  await remote.executeJavaScript("window.__shortcutMarker = 'preserved'")
+  overlay.toggle()
+  await until(() => !window.isVisible(), 'shortcut hides visible overlay')
+  overlay.toggle()
+  await until(() => window.isVisible() && window.isFocused(), 'shortcut shows and focuses overlay')
+  window.minimize()
+  await until(() => window.isMinimized())
+  overlay.toggle()
+  await until(() => !window.isMinimized() && window.isVisible(), 'shortcut restores minimized overlay')
+  assert.equal(remote.id, originalId)
+  assert.equal(await remote.executeJavaScript('window.__shortcutMarker'), 'preserved')
+  const occupied = 'Ctrl+Alt+Shift+F11'
+  assert.equal(globalShortcut.register(occupied, () => {}), true)
+  try {
+    await execute(`window.contextOverlay.setShortcut('${occupied}')`)
+    assert.equal(overlay.getState().activeShortcut, 'Ctrl+Alt+Shift+F10')
+    assert.ok(overlay.getState().shortcutError)
+    assert.equal(overlay.getState().shortcut, 'Ctrl+Alt+Shift+F10')
+  } finally { globalShortcut.unregister(occupied) }
+  assert.equal(await execute("window.contextOverlay.setShortcut('L').then(() => false, () => true)"), true)
+  await execute(`(() => {
+    document.querySelector('.shortcut-settings').open = true;
+    const input = document.querySelector('#shortcut');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Ctrl+Alt+Shift+F12');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`)
+  await execute("document.querySelector('.shortcut-settings form').requestSubmit()")
+  await until(() => overlay.getState().activeShortcut === 'Ctrl+Alt+Shift+F12', 'shortcut settings form applied')
+  assert.equal(globalShortcut.isRegistered('Ctrl+Alt+Shift+F10'), false)
+  assert.equal(globalShortcut.isRegistered('Ctrl+Alt+Shift+F12'), true)
+  assert.equal(overlay.getState().shortcutError, null)
+  await execute("document.querySelector('.shortcut-settings').open = false")
+  await checkProviderGeometry(overlay)
+  console.log('Shortcut check passed: native registration, show/hide/focus, minimized recovery, page preservation, conflict retention and settings form replacement.')
 }
 
 async function checkProvider(overlay: OverlayWindow, phase: string): Promise<void> {
@@ -170,6 +213,7 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
   if (phase === 'write') {
     await until(async () => await execute("document.querySelector('button[aria-label=\"Always on top\"]')?.disabled") === false, 'initial toolbar enabled')
     await checkOpacity(overlay)
+    await checkShortcut(overlay)
     await execute("document.querySelector('button[aria-label=\"Always on top\"]').click()")
     await until(() => window.isAlwaysOnTop(), 'native pin from toolbar')
     await until(async () => await execute("document.querySelector('button[aria-label=\"Always on top\"]')?.getAttribute('aria-pressed')") === 'true')
@@ -230,6 +274,9 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     assert.ok(Math.abs(window.getOpacity() - 0.5) < 0.005, 'Opacity survives a new process')
     await until(async () => await execute("document.querySelector('output').textContent") === '50%', 'restarted opacity display')
     assert.equal(overlay.getState().storageError, null)
+    assert.equal(overlay.getState().shortcut, 'Ctrl+Alt+Shift+F12')
+    assert.equal(globalShortcut.isRegistered('Ctrl+Alt+Shift+F12'), true)
+    app.once('will-quit', () => assert.equal(globalShortcut.isRegistered('Ctrl+Alt+Shift+F12'), false, 'Quit unregisters the shortcut'))
     console.log('Desktop restart check passed: normal bounds, maximized state and pin restored; requesting tray Quit.')
     clickTray(overlay, 'quit')
     return true

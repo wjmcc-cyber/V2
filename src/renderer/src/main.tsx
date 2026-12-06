@@ -7,6 +7,9 @@ function App(): React.JSX.Element {
   const [windowState, setWindowState] = useState<DesktopWindowState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [shortcutDraft, setShortcutDraft] = useState('Ctrl+L')
+  const [shortcutBusy, setShortcutBusy] = useState(false)
+  const [shortcutInputError, setShortcutInputError] = useState<string | null>(null)
   const [provider, setProvider] = useState<ProviderState | null>(null)
   const viewport = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -19,6 +22,10 @@ function App(): React.JSX.Element {
       .catch(() => { if (active) setError('ChatGPT controls are unavailable. Please restart the app.') })
     return () => { active = false; unsubscribe(); unsubscribeProvider() }
   }, [])
+
+  useEffect(() => {
+    if (windowState?.shortcut) setShortcutDraft(windowState.shortcut)
+  }, [windowState?.shortcut])
 
   useLayoutEffect(() => {
     const report = (): void => {
@@ -63,6 +70,14 @@ function App(): React.JSX.Element {
       .catch(() => setError('Opacity could not be changed. Please try again.'))
   }
 
+  async function saveShortcut(value: string): Promise<void> {
+    setShortcutBusy(true)
+    setShortcutInputError(null)
+    try { setWindowState(await window.contextOverlay.setShortcut(value)) }
+    catch { setShortcutInputError('Use Ctrl or Alt, optional Shift, and a letter, digit, Space or F1–F24. Example: Ctrl+Shift+Space.') }
+    finally { setShortcutBusy(false) }
+  }
+
   return (
     <div className="shell">
       <header>
@@ -90,6 +105,20 @@ function App(): React.JSX.Element {
         <output htmlFor="opacity">{Math.round((windowState?.opacity ?? 1) * 100)}%</output>
         <button type="button" disabled={!windowState} onClick={() => changeOpacity(100)}>Reset to 100%</button>
       </div>
+      <details className="shortcut-settings">
+        <summary>Keyboard shortcut: {windowState?.activeShortcut || 'unavailable'}</summary>
+        <form onSubmit={event => { event.preventDefault(); void saveShortcut(shortcutDraft) }}>
+          <label htmlFor="shortcut">Show / hide shortcut</label>
+          <input id="shortcut" type="text" maxLength={64} value={shortcutDraft}
+            onChange={event => setShortcutDraft(event.currentTarget.value)} aria-describedby="shortcut-help" />
+          <button type="submit" disabled={!windowState || shortcutBusy}>Save shortcut</button>
+          <button type="button" disabled={!windowState || shortcutBusy}
+            onClick={() => { setShortcutDraft('Ctrl+Shift+Space'); void saveShortcut('Ctrl+Shift+Space') }}>Use Ctrl+Shift+Space</button>
+        </form>
+        <p id="shortcut-help">Type the key combination, then Save. Press it once to show the overlay and again to hide it. Works while the app is running, even when another app is focused. Ctrl+L replaces other apps’ Ctrl+L action while registered.</p>
+        {shortcutInputError && <p role="alert">{shortcutInputError}</p>}
+      </details>
+      {windowState?.shortcutError && <p className="controls-error" role="alert">{windowState.shortcutError}</p>}
       {(error || windowState?.storageError) && <p className="controls-error" role="alert">{error || windowState?.storageError}</p>}
       {provider?.signInWarning && <p className="controls-error" role="alert">{provider.signInWarning}</p>}
       <div className="provider-status" role="status" aria-live="polite">
@@ -112,7 +141,7 @@ function App(): React.JSX.Element {
       </main>
       <footer>
         <span>{!windowState ? 'Loading window preferences...' : windowState.closeToTray ? 'Closing hides to tray. Use tray > Quit Context Overlay to exit.' : 'Closing quits the app.'}</span>
-        <span>Development preview · Step 4 of 10</span>
+        <span>Development preview · Step 5 of 10</span>
       </footer>
     </div>
   )

@@ -4,7 +4,7 @@ A personal Windows desktop app for ChatGPT and reusable project context.
 
 ## Current status
 
-Chunks 1–4 of 10 are implemented: the floating desktop window embeds the real ChatGPT website in an isolated persistent browser session, with Back, Reload/Retry, supported sign-in popups, browser fallback and native 20–100% whole-window opacity. Manual account sign-in and continued recognition after a process restart were verified on Windows on December 6, 2026, for the tested account. Provider restrictions and session expiry still apply. Shortcuts, workspaces, imports and context transfer are not implemented yet.
+Chunks 1–5 of 10 are implemented: the floating desktop window embeds the real ChatGPT website in an isolated persistent browser session, with Back, Reload/Retry, supported sign-in popups, browser fallback, native 20–100% whole-window opacity and a configurable global show/hide shortcut. Manual account sign-in and continued recognition after a process restart were verified on Windows on December 6, 2026, for the tested account. Provider restrictions and session expiry still apply. Workspaces, imports and context transfer are not implemented yet.
 
 **ChatGPT only:** sign into the embedded website using your existing account. There are no other providers, custom provider URLs, API keys, included subscriptions, backend services, app telemetry or app analytics. ChatGPT's website connects directly to OpenAI and its services and follows their own data practices.
 
@@ -94,6 +94,14 @@ Camera, microphone, location, device access and notifications are denied in the 
 - **Quit Context Overlay** saves settings and exits. If tray creation fails, Hide is disabled and closing quits safely instead.
 - Size, position and maximized state are saved. If monitors or display scaling change, the window is fitted inside an available display work area.
 - Launching another copy brings the existing overlay forward instead of opening another window.
+
+### Show/hide keyboard shortcut
+
+Press **Ctrl+L** to hide a visible overlay; press it again to show and focus it. A minimized overlay is restored. The same ChatGPT view stays alive, preserving its page and draft. The app must be running; the shortcut cannot start a fully exited app. If the tray is unavailable, the toggle minimizes instead of hiding, keeping taskbar recovery available.
+
+Expand **Keyboard shortcut** below the opacity slider to type another combination and choose **Save shortcut**. **Use Ctrl+Shift+Space** applies the original specification's alternative. Supported combinations use Ctrl or Alt, optional Shift, and a letter, digit, Space or F1–F24. The preference is saved across restarts; old settings migrate to Ctrl+L.
+
+Ctrl+L takes precedence over other applications' normal Ctrl+L action while registered (for example, focusing a browser address bar). Pick another combination if you want to keep that behavior. If Windows refuses a binding because another app owns it, a visible warning explains recovery and the previous working binding remains active. A failed startup binding can be retried by saving it again, or replaced. Tray Show and launching the app again remain available. Quit releases the app's binding. Registration follows Electron's [global shortcut API](https://www.electronjs.org/docs/latest/api/global-shortcut).
 
 Opacity changes pass through validated main-process IPC to Electron's [native window opacity API](https://www.electronjs.org/docs/latest/api/browser-window#winsetopacityopacity-windows-macos). Finite values are clamped to 20–100%; nonnumeric/nonfinite inputs are rejected. Disk writes are debounced while dragging and flushed on hide or Quit. Older settings without opacity migrate to 100%.
 
