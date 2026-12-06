@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { DesktopInfo, DesktopWindowState } from '../shared/desktop'
+import type { DesktopInfo, DesktopWindowState, ProviderState } from '../shared/desktop'
 
 const desktopInfo: DesktopInfo = Object.freeze({
   appName: 'Context Overlay', integration: 'ChatGPT',
@@ -7,6 +7,18 @@ const desktopInfo: DesktopInfo = Object.freeze({
   setAlwaysOnTop: (value: boolean) => ipcRenderer.invoke('window:set-always-on-top', value),
   hideWindow: () => ipcRenderer.invoke('window:hide'),
   quit: () => ipcRenderer.invoke('window:quit'),
+  getProviderState: () => ipcRenderer.invoke('provider:get-state'),
+  retryChatGPT: () => ipcRenderer.invoke('provider:retry'),
+  goBackInChatGPT: () => ipcRenderer.invoke('provider:back'),
+  openChatGPTInBrowser: () => ipcRenderer.invoke('provider:open-browser'),
+  openPendingLink: () => ipcRenderer.invoke('provider:open-link'),
+  dismissPendingLink: () => ipcRenderer.invoke('provider:dismiss-link'),
+  setProviderBounds: (bounds: { x: number; y: number; width: number; height: number }) => ipcRenderer.invoke('provider:bounds', bounds),
+  onProviderStateChanged: (listener: (state: ProviderState) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, state: ProviderState): void => listener(state)
+    ipcRenderer.on('provider:state-changed', handler)
+    return () => { ipcRenderer.removeListener('provider:state-changed', handler) }
+  },
   onWindowStateChanged: (listener: (state: DesktopWindowState) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, state: DesktopWindowState): void => listener(state)
     ipcRenderer.on('window:state-changed', handler)

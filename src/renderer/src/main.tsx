@@ -1,19 +1,48 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { DesktopWindowState } from '../../shared/desktop'
+import type { DesktopWindowState, ProviderState } from '../../shared/desktop'
 import './styles.css'
 
 function App(): React.JSX.Element {
   const [windowState, setWindowState] = useState<DesktopWindowState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [provider, setProvider] = useState<ProviderState | null>(null)
+  const viewport = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let active = true
     const unsubscribe = window.contextOverlay.onWindowStateChanged(state => { if (active) setWindowState(state) })
+    const unsubscribeProvider = window.contextOverlay.onProviderStateChanged(state => { if (active) setProvider(state) })
     window.contextOverlay.getWindowState().then(state => { if (active) setWindowState(state) })
       .catch(() => { if (active) setError('Window controls are unavailable. Please restart the app.') })
-    return () => { active = false; unsubscribe() }
+    window.contextOverlay.getProviderState().then(state => { if (active) setProvider(state) })
+      .catch(() => { if (active) setError('ChatGPT controls are unavailable. Please restart the app.') })
+    return () => { active = false; unsubscribe(); unsubscribeProvider() }
   }, [])
+
+  useLayoutEffect(() => {
+    let frame = 0
+    const report = (): void => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const bounds = viewport.current?.getBoundingClientRect()
+        if (!bounds) return
+        void window.contextOverlay.setProviderBounds({
+          x: Math.round(bounds.x), y: Math.round(bounds.y),
+          width: Math.round(bounds.width), height: Math.round(bounds.height)
+        }).catch(() => { /* A native resize can briefly precede the DOM layout measurement. */ })
+      })
+    }
+    const observer = new ResizeObserver(report)
+    if (viewport.current) observer.observe(viewport.current)
+    window.addEventListener('resize', report)
+    report()
+    return () => { observer.disconnect(); window.removeEventListener('resize', report); cancelAnimationFrame(frame) }
+  }, [provider, windowState, error])
+
+  function providerAction(action: () => Promise<void>): void {
+    void action().catch(() => setError('That action could not be completed. Please try again.'))
+  }
 
   async function toggleAlwaysOnTop(): Promise<void> {
     if (!windowState) return
@@ -33,10 +62,15 @@ function App(): React.JSX.Element {
   return (
     <div className="shell">
       <header>
-        <span className="brand"><span className="brand-mark" aria-hidden="true">C</span>Context Overlay</span>
+        <h1 className="brand"><span className="brand-mark" aria-hidden="true">C</span>Context Overlay</h1>
         <span className="service">ChatGPT</span>
       </header>
       <div className="toolbar" role="toolbar" aria-label="Window controls">
+        <button type="button" disabled={!provider?.canGoBack} onClick={() => providerAction(() => window.contextOverlay.goBackInChatGPT())}>Back</button>
+        <button type="button" onClick={() => providerAction(() => window.contextOverlay.retryChatGPT())}>
+          {provider?.status === 'failed' ? 'Retry ChatGPT' : 'Reload ChatGPT'}
+        </button>
+        <button type="button" onClick={() => providerAction(() => window.contextOverlay.openChatGPTInBrowser())}>Open in browser</button>
         <button type="button" aria-label="Always on top" aria-pressed={windowState?.alwaysOnTop ?? false}
           disabled={!windowState || busy} onClick={() => { void toggleAlwaysOnTop() }}>
           Always on top <span>{windowState?.alwaysOnTop ? 'On' : 'Off'}</span>
@@ -44,22 +78,27 @@ function App(): React.JSX.Element {
         <button type="button" disabled={!windowState?.closeToTray} onClick={() => { void hide() }}>Hide to tray</button>
       </div>
       {(error || windowState?.storageError) && <p className="controls-error" role="alert">{error || windowState?.storageError}</p>}
-      <main>
-        <span className="eyebrow">A little space for your best work</span>
-        <h1>Your context, close at hand.</h1>
-        <p className="intro">A desktop home for ChatGPT, your project notes, and the instructions you use again and again.</p>
-        <section className="status" aria-labelledby="status-title">
-          <span className="status-dot" aria-hidden="true" />
-          <div>
-            <h2 id="status-title">Make yourself at home</h2>
-            <p>Move and resize this window, pin it above your other apps, or tuck it into the tray. Your window preferences are saved. ChatGPT sign-in and workspaces are coming next.</p>
-          </div>
-        </section>
-        <div className="details"><span>Made for Windows</span><span>Your existing ChatGPT account</span><span>No API key</span></div>
+      <div className="provider-status" role="status" aria-live="polite">
+        <span className={`status-dot ${provider?.status === 'failed' ? 'failed' : ''}`} aria-hidden="true" />
+        <span>{provider?.message || 'Preparing ChatGPT…'}{provider?.popupCount ? ' A sign-in window is open.' : ''}</span>
+      </div>
+      {provider?.pendingExternalHost && <div className="external-notice">
+        <span>Open a link to <strong>{provider.pendingExternalHost}</strong> in your browser?</span>
+        <button type="button" onClick={() => providerAction(() => window.contextOverlay.openPendingLink())}>Open link</button>
+        <button type="button" onClick={() => providerAction(() => window.contextOverlay.dismissPendingLink())}>Dismiss</button>
+      </div>}
+      <main className="provider-main">
+        <div ref={viewport} className="provider-viewport" aria-label="Embedded ChatGPT">
+          {provider?.status === 'failed' && <div className="provider-fallback">
+            <h2>ChatGPT couldn’t load</h2>
+            <p>{provider.message}</p>
+            <p>If the site rejects this embedded browser, use Open in browser. Browser mode has a separate login and cannot provide the overlay’s future automatic context features.</p>
+          </div>}
+        </div>
       </main>
       <footer>
         <span>{!windowState ? 'Loading window preferences...' : windowState.closeToTray ? 'Closing hides to tray. Use tray > Quit Context Overlay to exit.' : 'Closing quits the app.'}</span>
-        <span>Development preview · Step 2 of 10</span>
+        <span>Development preview · Step 3 of 10</span>
       </footer>
     </div>
   )

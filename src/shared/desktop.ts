@@ -6,6 +6,23 @@ export interface DesktopInfo {
   hideWindow(): Promise<void>
   quit(): Promise<void>
   onWindowStateChanged(listener: (state: DesktopWindowState) => void): () => void
+  getProviderState(): Promise<ProviderState>
+  retryChatGPT(): Promise<void>
+  goBackInChatGPT(): Promise<void>
+  openChatGPTInBrowser(): Promise<void>
+  openPendingLink(): Promise<void>
+  dismissPendingLink(): Promise<void>
+  setProviderBounds(bounds: { x: number; y: number; width: number; height: number }): Promise<void>
+  onProviderStateChanged(listener: (state: ProviderState) => void): () => void
+}
+
+export interface ProviderState {
+  status: 'loading' | 'ready' | 'failed'
+  page: 'chatgpt' | 'sign-in'
+  canGoBack: boolean
+  message: string
+  pendingExternalHost: string | null
+  popupCount: number
 }
 
 export interface DesktopWindowState {

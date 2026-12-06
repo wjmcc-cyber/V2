@@ -34,6 +34,17 @@ Do not use `npm audit fix --force` blindly: npm currently proposes downgrading e
 - Physically disconnect/reconnect a monitor and change display scaling while the app is visible and hidden. Removed-monitor geometry and native startup recovery are tested with synthetic bounds; no physical display reconfiguration is claimed.
 - Windows 10 and installer acceptance remain unverified.
 
+## Chunk 3: embedded ChatGPT
+
+- Fifteen focused tests pass, including five new tests for ChatGPT/authentication origins, lookalike external domains, unsafe URLs, test-only loopback scope, and validated browser layout bounds.
+- Native fixture checks use a synthetic local site in a sandboxed `WebContentsView`. They exercise internal navigation and Back, sandboxed sign-in-style popups sharing the provider partition, external-link confirmation, HTTP 503 fallback/Retry, view geometry outside the toolbar/footer, and preservation of the existing provider view through hide/show.
+- Runtime OS sandboxing is checked through Electron app process metrics. Neither the provider page nor its popup can access Node globals or the app preload bridge. Their session differs from the local UI session.
+- Synthetic persistent cookies and local storage survive a real process restart and storage flush. This verifies the browser-storage mechanism, not an actual OpenAI account login.
+- On December 5, 2026, the real `https://chatgpt.com/` loaded on Windows 11 in a fresh anonymous native test profile. Its title was “ChatGPT: Chat, Work, Create & Code with AI”; the rendered page showed the ChatGPT composer and Log in control. Runtime sandboxing was true, and Node/app-bridge access were false. The anonymous rendering was visually inspected from a captured provider view. Diagnostic files remain in ignored `.runtime/`, outside tracked source.
+- No account credentials were entered or inspected. Actual OpenAI/Google/Microsoft/Apple sign-in, account-specific restrictions and recognition after restart remain manual checks. The app must not describe anonymous-page loading or synthetic cookie persistence as a successful account sign-in test.
+- No user-agent spoofing, certificate exception, web-security reduction or separate backend was introduced. The live website probe is separate from deterministic CI checks.
+- The existing packaging dependency findings remain unchanged; no new dependencies were added.
+
 ## Not verified in chunk 1
 
 ChatGPT embedding/sign-in, tray behavior, opacity, global shortcuts, window persistence, workspaces, imports, context transfer and automation are future chunks. No Windows 10 verification, Antigravity editor launch, installer build or installer acceptance is claimed.

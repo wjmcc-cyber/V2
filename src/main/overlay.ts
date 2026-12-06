@@ -8,9 +8,11 @@ import type { DesktopWindowState } from '../shared/desktop'
 import { WindowStore } from './window-store.ts'
 import { isTrustedWindowSender, requireBoolean } from './ipc-policy.ts'
 import { createTrayIcon } from './tray-icon.ts'
+import { ChatGPTView } from './chatgpt-view.ts'
 
 export class OverlayWindow {
   readonly window: BrowserWindow
+  readonly provider: ChatGPTView
   tray: Tray | null = null
   trayMenu: Menu | null = null
   private store: WindowStore
@@ -21,7 +23,7 @@ export class OverlayWindow {
   private publishPending = false
   private timer: ReturnType<typeof setTimeout> | undefined
 
-  constructor(store: WindowStore, saved: SavedWindowState, error: string | null) {
+  constructor(store: WindowStore, saved: SavedWindowState, error: string | null, fixtureOrigin?: string) {
     this.store = store
     this.storageError = null
     this.loadWarning = error
@@ -67,6 +69,9 @@ export class OverlayWindow {
     screen.on('display-removed', this.repairDisplay)
     screen.on('display-added', this.repairDisplay)
     screen.on('display-metrics-changed', this.repairDisplay)
+    this.provider = new ChatGPTView(this.window, state => {
+      if (!this.window.webContents.isDestroyed()) this.window.webContents.send('provider:state-changed', state)
+    }, fixtureOrigin)
     this.registerIpc()
   }
 
@@ -75,6 +80,7 @@ export class OverlayWindow {
     await this.window.loadURL(this.expectedUrl)
     await shown
     await this.persist()
+    this.provider.start()
   }
 
   getState(): DesktopWindowState {
@@ -126,6 +132,7 @@ export class OverlayWindow {
   prepareToQuit(): void {
     this.closingForQuit = true
     clearTimeout(this.timer)
+    this.provider.dispose()
     screen.removeListener('display-removed', this.repairDisplay)
     screen.removeListener('display-added', this.repairDisplay)
     screen.removeListener('display-metrics-changed', this.repairDisplay)
@@ -220,6 +227,22 @@ export class OverlayWindow {
     })
     ipcMain.handle('window:quit', (event, ...args: unknown[]) => {
       trusted(event); noArguments(args); setImmediate(() => app.quit())
+    })
+    const providerCommand = (channel: string, action: () => unknown): void => {
+      ipcMain.handle(channel, (event, ...args: unknown[]) => {
+        trusted(event); noArguments(args); return action()
+      })
+    }
+    providerCommand('provider:get-state', () => this.provider.getState())
+    providerCommand('provider:retry', () => this.provider.retry())
+    providerCommand('provider:back', () => this.provider.back())
+    providerCommand('provider:open-browser', () => this.provider.openInBrowser())
+    providerCommand('provider:open-link', () => this.provider.openPendingLink())
+    providerCommand('provider:dismiss-link', () => this.provider.dismissPendingLink())
+    ipcMain.handle('provider:bounds', (event, ...args: unknown[]) => {
+      trusted(event)
+      if (args.length !== 1) throw new Error('Expected browser bounds')
+      this.provider.reportBounds(args[0])
     })
   }
 }

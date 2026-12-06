@@ -16,7 +16,8 @@
     "test": "node --test tests/*.test.ts",
     "build": "npm run typecheck && electron-vite build",
     "dist:win": "npm run build && electron-builder --win nsis --x64",
-    "test:smoke": "node scripts/smoke.mjs"
+    "test:smoke": "node scripts/smoke.mjs",
+    "probe:chatgpt": "node scripts/smoke.mjs --live"
   },
   "dependencies": {
     "react": "19.3.1",

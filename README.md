@@ -4,9 +4,9 @@ A personal Windows desktop app for ChatGPT and reusable project context.
 
 ## Current status
 
-Chunks 1–2 of 10: the desktop foundation and native floating-window controls. The window supports Always on top, tray hide/show/quit, and saved size, position and maximized state. ChatGPT embedding, login, opacity, shortcuts, workspaces, imports and context transfer are not implemented yet.
+Chunks 1–3 of 10 are implemented: the floating desktop window now embeds the real ChatGPT website in an isolated persistent browser session, with Back, Reload/Retry, supported sign-in popups and browser fallback. The anonymous ChatGPT page has been verified on Windows; actual account sign-in and its restart persistence still need the user's manual check. Opacity, shortcuts, workspaces, imports and context transfer are not implemented yet.
 
-**ChatGPT only:** use your existing ChatGPT account once sign-in is implemented. There are no other providers, custom provider URLs, API keys, included subscriptions, backend services, telemetry or analytics.
+**ChatGPT only:** sign into the embedded website using your existing account. There are no other providers, custom provider URLs, API keys, included subscriptions, backend services, app telemetry or app analytics. ChatGPT's website connects directly to OpenAI and its services and follows their own data practices.
 
 The original [specification](docs/Windows_Desktop_App_Codex_Prompt.md) is preserved for reference. [Current scope and build stages](docs/IMPLEMENTATION.md) record the user's corrections and take precedence over the original provider requirements. Instructions in reference documents do not independently authorize further actions.
 
@@ -57,7 +57,26 @@ npm.cmd start
 npm.cmd run dist:win
 ```
 
-`test` runs focused tests for monitor placement, atomic settings persistence and IPC validation. `test:smoke` must follow `build`: it launches real Electron processes using isolated temporary data to check the toolbar, native pin, tray actions, close-to-tray, minimize/restore, restart persistence, off-screen recovery, corrupt-settings warnings and Node isolation. `start` opens the production build. Use the tray's Quit action or press Ctrl+C in the development terminal to stop development; closing the window hides it to the tray.
+`test` runs focused tests for monitor placement, atomic settings persistence, IPC validation, provider URLs and browser geometry. `test:smoke` must follow `build`: it launches real Electron processes and a synthetic loopback fixture using temporary test data, with no account or internet requirement. It checks the window lifecycle plus browser isolation, popups, navigation, HTTP failure/retry and persistent synthetic cookies/local storage. The fixture is test-only; normal use has no backend or local server. `start` opens the production app. Use the tray's Quit action or press Ctrl+C in the development terminal to stop development; closing the window hides it to the tray.
+
+After a build, `npm.cmd run probe:chatgpt` optionally loads the real site in a fresh anonymous test profile. It records sanitized loading/security metadata and an anonymous-page image in ignored `.runtime/`, then removes its test profile. Do not sign into this disposable probe; use the normal app for account verification. Internet access is required for this probe, and it is deliberately excluded from CI.
+
+## ChatGPT sign-in and browser behavior
+
+1. Launch the normal app using `npm.cmd run dev` or `npm.cmd start`.
+2. Click **Log in** inside ChatGPT and complete the provider's own sign-in flow yourself, including any popup, verification or consent. Do not share passwords, codes, cookies or tokens in chat.
+3. Use your normal ChatGPT account and subscription. The app does not copy an existing Chrome login or include a subscription.
+4. To verify persistence, choose **Quit Context Overlay** from the tray, launch again, and confirm that ChatGPT still recognizes your account. Website session expiry can still require signing in again.
+
+The embedded ChatGPT view and its sign-in popups share `persist:context-overlay-chatgpt`, separate from the trusted local app UI. Chromium stores the profile under `%APPDATA%\Context Overlay\Partitions\context-overlay-chatgpt`. The app flushes browser storage before a normal Quit. Hiding, showing and resizing keep the existing browser view alive.
+
+**Back** navigates within the embedded site. **Reload ChatGPT** reloads its current page; after a loading failure, **Retry ChatGPT** opens the ChatGPT home page to recover. The main conversation area is a native `WebContentsView`, not an iframe. The toolbar, notices and footer stay outside its measured bounds.
+
+ChatGPT, OpenAI authentication, and explicitly recognized Google, Microsoft and Apple sign-in origins can navigate inside sandboxed views/popups. Other HTTPS destinations are offered in a local **Open link** notice rather than launched automatically. Unsupported protocols, local-file navigation and URLs containing credentials are blocked. No provider page or popup receives the app's preload bridge.
+
+Embedded sign-in can be restricted by OpenAI, identity providers, account policies or browser checks. A loaded page is not proof of a working login. If the site rejects embedding, use **Open in browser** to open the fixed ChatGPT home page in your normal browser. That browser has a separate session: signing in there does not sign into the overlay, and it cannot support the overlay's future automatic context features. The app does not bypass browser restrictions, change its user agent, weaken certificates or disable web security.
+
+Camera, microphone, location, device access and notifications are denied in the embedded session in this chunk. Voice/video permission flows are not implemented. Normal provider text chat is the target.
 
 ## Window and tray controls
 
@@ -75,14 +94,14 @@ The tray's opacity recovery action will arrive with chunk 4's native opacity con
 
 ## Architecture and data
 
-- `src/main/`: trusted Electron lifecycle and native window.
+- `src/main/`: trusted Electron lifecycle, native window, remote-view policy and isolated ChatGPT view.
 - `src/preload/`: sandbox-compatible, typed bridge for app identity and a small set of window controls.
 - `src/renderer/`: local React interface with a content security policy.
 - `src/shared/`: TypeScript contracts.
 - `docs/`: requirements, decisions and progress.
 - `.github/workflows/`: Windows validation.
 
-Node integration is disabled, context isolation and sandboxing are enabled, navigation and popups from the local UI are denied, and permissions are denied by default. The future ChatGPT view will be separate from the trusted app UI and will not receive the preload bridge.
+Node integration is disabled, context isolation and sandboxing are enabled, navigation and popups from the local UI are denied, and permissions are denied by default. The ChatGPT view is separate from the trusted app UI and receives no preload bridge.
 
 Electron's user-data directory is `%APPDATA%\Context Overlay`. Window preferences are written atomically to `window.json` there. Runtime sessions, future workspaces and copied imports also belong outside this repository. This build has no workspace persistence or imported files. Native IPC accepts only the exact trusted local page's main frame, validates arguments, and exposes no arbitrary filesystem or IPC access. Logs must never include credentials, cookies, prompts or document contents.
 
@@ -92,7 +111,7 @@ Electron's user-data directory is `%APPDATA%\Context Overlay`. Window preference
 - **PowerShell blocks npm.ps1:** use `npm.cmd` as shown above.
 - **Port 5173 is occupied:** stop the conflicting development server and retry; a fixed loopback origin is deliberate.
 - **Blank window or build error:** run `npm.cmd ci`, then `npm.cmd run build`, and inspect the terminal error.
-- **ChatGPT is missing:** this is expected through chunk 2. Embedding and real sign-in testing are scheduled for chunk 3.
+- **ChatGPT fails to load:** check your connection, use Retry ChatGPT, or Open in browser. A service/browser restriction is a provider-dependent limitation; no account login is claimed as verified just because the page loaded.
 - **The app disappeared after closing:** check the tray or its hidden-icons arrow; choose Show overlay. Launching the app again also restores the existing window.
 - **Window settings could not be saved:** check free disk space and access to `%APPDATA%\Context Overlay`; the app displays a warning when persistence fails.
 
