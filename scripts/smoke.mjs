@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { spawn } from 'node:child_process'
@@ -7,6 +7,7 @@ import process from 'node:process'
 import { setTimeout, clearTimeout } from 'node:timers'
 import { log } from 'node:console'
 import { createServer } from 'node:http'
+import { fixturePdf, fixturePng } from '../tests/import-fixtures.ts'
 
 const require = createRequire(import.meta.url)
 const electron = require('electron')
@@ -52,9 +53,19 @@ try {
   if (live) {
     await run('live')
   } else {
+  const sources = join(directory, 'source-fixtures')
+  await mkdir(sources)
+  await Promise.all([
+    writeFile(join(sources, 'local.txt'), 'Synthetic imported text'),
+    writeFile(join(sources, 'local.md'), '# Synthetic dropped markdown'),
+    writeFile(join(sources, 'local.pdf'), fixturePdf()),
+    writeFile(join(sources, 'encrypted.pdf'), fixturePdf('Private synthetic fixture', { encrypted: true })),
+    writeFile(join(sources, 'local.png'), fixturePng)
+  ])
   await writeFile(join(directory, 'window.json'), JSON.stringify({
     version: 1, alwaysOnTop: false, maximized: false, opacity: 1, shortcut: 'Ctrl+Alt+Shift+F10'
   }))
+  await run('imports')
   await run('workspaces')
   await run('write')
   await run('restore')
@@ -67,7 +78,7 @@ try {
   await writeFile(join(directory, 'workspaces.json'), '{corrupt workspace')
   await run('corrupt')
   if (await readFile(join(directory, 'workspaces.json'), 'utf8') !== '{corrupt workspace') throw new Error('Corrupt workspace data was overwritten')
-  log('All five native Windows lifecycle checks passed.')
+  log('All six native Windows lifecycle checks passed.')
   }
 } finally {
   await new Promise(resolve => server.close(resolve))

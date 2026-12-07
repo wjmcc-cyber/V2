@@ -1,7 +1,7 @@
 import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { WorkspaceDocument, WorkspaceState } from '../shared/workspaces.ts'
+import type { AttachmentReference, WorkspaceDocument, WorkspaceState } from '../shared/workspaces.ts'
 import { MAX_WORKSPACE_BYTES, MAX_WORKSPACES, newWorkspace, parseWorkspaceDocument, parseWorkspaceEdit, workspaceId } from './workspace-policy.ts'
 
 export class WorkspaceStore {
@@ -58,6 +58,29 @@ export class WorkspaceStore {
     const item = this.find(id)
     const edit = parseWorkspaceEdit(value)
     return this.change({ ...this.data, workspaces: this.data.workspaces.map(entry => entry.id === item.id ? { ...entry, ...edit } : entry) })
+  }
+
+  addAttachment(id: string, attachment: AttachmentReference): WorkspaceState {
+    const item = this.find(id)
+    return this.change({ ...this.data, workspaces: this.data.workspaces.map(entry => entry.id === item.id
+      ? { ...entry, attachments: [...entry.attachments, attachment] } : entry) })
+  }
+
+  changeAttachment(id: unknown, fileId: unknown, selected: unknown): WorkspaceState {
+    const item = this.find(id)
+    workspaceId(fileId)
+    if (typeof selected !== 'boolean' || !item.attachments.some(file => file.id === fileId)) throw new Error('Invalid attachment selection.')
+    if (selected && !['ready', 'image'].includes(item.attachments.find(file => file.id === fileId)?.textStatus || '')) throw new Error('Re-import this file or attach it manually; usable content is unavailable.')
+    return this.change({ ...this.data, workspaces: this.data.workspaces.map(entry => entry.id === item.id
+      ? { ...entry, attachments: entry.attachments.map(file => file.id === fileId ? { ...file, selected } : file) } : entry) })
+  }
+
+  removeAttachment(id: unknown, fileId: unknown): WorkspaceState {
+    const item = this.find(id)
+    workspaceId(fileId)
+    if (!item.attachments.some(file => file.id === fileId)) throw new Error('File reference no longer exists.')
+    return this.change({ ...this.data, workspaces: this.data.workspaces.map(entry => entry.id === item.id
+      ? { ...entry, attachments: entry.attachments.filter(file => file.id !== fileId) } : entry) })
   }
 
   remove(id: unknown, confirmedName: unknown): WorkspaceState {

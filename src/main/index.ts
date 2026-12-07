@@ -28,11 +28,13 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault()
     if (savingBeforeQuit) return
     savingBeforeQuit = true
-    void Promise.all([overlay.persist(), overlay.provider.flush(), overlay.workspaces.flush()]).catch(() => {
+    // Stop imports before the final workspace flush so no late file reference is lost.
+    void overlay.imports.shutdown().then(() => Promise.all([overlay!.persist(), overlay!.provider.flush(), overlay!.workspaces.flush()])).catch(() => {
       console.error('Browser session could not be flushed before exit.')
     }).finally(() => {
       if (overlay?.workspaces.getState().saving) {
         savingBeforeQuit = false
+        overlay.imports.resume()
         overlay.show()
         return // Keep unsaved personal edits available for retry rather than discarding them.
       }

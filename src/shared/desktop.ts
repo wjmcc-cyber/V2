@@ -1,4 +1,5 @@
 import type { WorkspaceEdit, WorkspaceState } from './workspaces'
+import type { ImportBatchResult, ImportPreview } from './imports'
 
 export interface DesktopInfo {
   readonly appName: 'Context Overlay'
@@ -15,6 +16,12 @@ export interface DesktopInfo {
   updateWorkspace(id: string, edit: WorkspaceEdit): Promise<WorkspaceState>
   deleteWorkspace(id: string, confirmedName: string): Promise<WorkspaceState>
   saveWorkspaces(): Promise<WorkspaceState>
+  pickWorkspaceFiles(id: string): Promise<ImportBatchResult>
+  importDroppedFiles(id: string, files: File[]): Promise<ImportBatchResult>
+  removeWorkspaceFile(id: string, fileId: string): Promise<WorkspaceState>
+  selectWorkspaceFile(id: string, fileId: string, selected: boolean): Promise<WorkspaceState>
+  previewWorkspaceFile(id: string, fileId: string): Promise<ImportPreview>
+  showWorkspaceFile(id: string, fileId: string): Promise<void>
   onWorkspacesChanged(listener: (state: WorkspaceState) => void): () => void
   onWindowStateChanged(listener: (state: DesktopWindowState) => void): () => void
   getProviderState(): Promise<ProviderState>

@@ -139,6 +139,7 @@ function App(): React.JSX.Element {
         {shortcutInputError && <p role="alert">{shortcutInputError}</p>}
       </details>
       {windowState?.shortcutError && <p className="controls-error" role="alert">{windowState.shortcutError}</p>}
+      {workspaces?.notice && <p className="controls-error" role="status">{workspaces.notice}</p>}
       {workspaces?.error && <div className="controls-error workspace-storage-error" role="alert">
         <span>{workspaces.error}</span>
         {!workspaces.readOnly && <button type="button" onClick={() => { void window.contextOverlay.saveWorkspaces().then(receiveWorkspaces).catch(() => setError('Workspace saving failed.')) }}>Retry saving</button>}
@@ -168,7 +169,7 @@ function App(): React.JSX.Element {
       </main>
       <footer>
         <span>{!windowState ? 'Loading window preferences...' : windowState.closeToTray ? 'Closing hides to tray. Use tray > Quit Context Overlay to exit.' : 'Closing quits the app.'}</span>
-        <span>Development preview · Step 6 of 10</span>
+        <span>Development preview · Step 7 of 10</span>
       </footer>
     </div>
   )

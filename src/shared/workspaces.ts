@@ -4,6 +4,9 @@ export interface AttachmentReference {
   mediaType: 'text/plain' | 'text/markdown' | 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'
   size: number
   selected: boolean
+  textStatus?: 'ready' | 'unreadable' | 'image'
+  textLength?: number
+  warning?: string
 }
 
 export interface Workspace {
@@ -31,4 +34,5 @@ export interface WorkspaceState {
   saving: boolean
   readOnly: boolean
   error: string | null
+  notice?: string
 }

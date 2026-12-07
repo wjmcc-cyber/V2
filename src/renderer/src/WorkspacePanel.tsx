@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import type { Workspace, WorkspaceEdit, WorkspaceState } from '../../shared/workspaces'
+import { WorkspaceFiles } from './WorkspaceFiles'
 
 interface Props {
   workspace: Workspace
@@ -54,9 +55,7 @@ export function WorkspacePanel({ workspace, state, receive }: Props): React.JSX.
       <label className="workspace-check"><input id="workspace-auto-send" type="checkbox" checked={workspace.autoSendContext}
         onChange={event => edit({ autoSendContext: event.currentTarget.checked })} />Submit prepared context automatically</label>
       <p className="workspace-hint">These preferences are saved for chunk 9. They do not trigger preparation or submission in this build. Automatic submission defaults to off.</p>
-      <h3>Saved file references ({workspace.attachments.length})</h3>
-      {workspace.attachments.length ? <ul>{workspace.attachments.map(file => <li key={file.id}>{file.name} · {file.size.toLocaleString()} bytes · {file.selected ? 'Selected' : 'Not selected'} · Not attached to ChatGPT by this app</li>)}</ul>
-        : <p className="workspace-hint">No saved files. File importing arrives in chunk 7.</p>}
+      <WorkspaceFiles workspace={workspace} receive={receive} />
       <form className="workspace-create" onSubmit={event => { event.preventDefault(); void action(() => window.contextOverlay.createWorkspace(newName)) }}>
         <label htmlFor="new-workspace-name">New workspace name</label>
         <div className="workspace-form-row"><input id="new-workspace-name" required maxLength={80} value={newName} onChange={event => setNewName(event.currentTarget.value)} />

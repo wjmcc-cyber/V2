@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { AttachmentReference, Workspace, WorkspaceDocument, WorkspaceEdit } from '../shared/workspaces.ts'
+import { IMPORT_LIMITS } from '../shared/imports.ts'
 
 export const MAX_WORKSPACES = 50
 export const MAX_WORKSPACE_BYTES = 8 * 1024 * 1024
@@ -35,12 +36,21 @@ function attachment(value: unknown): AttachmentReference {
   const item = record(value)
   const name = text(item.name, 255)
   const mediaTypes = ['text/plain', 'text/markdown', 'application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif']
-  if (!name.trim() || /[\\/\r\n]/.test(name) || !mediaTypes.includes(item.mediaType as string) ||
+  if (!name.trim() || /[\\/<>:"|?*\r\n]/.test(name) || /[. ]$/.test(name) || !mediaTypes.includes(item.mediaType as string) ||
       !Number.isSafeInteger(item.size) || (item.size as number) < 0 || (item.size as number) > 100 * 1024 * 1024) {
     throw new Error('Invalid attachment reference.')
   }
-  return { id: workspaceId(item.id), name, mediaType: item.mediaType as AttachmentReference['mediaType'],
+  const result: AttachmentReference = { id: workspaceId(item.id), name, mediaType: item.mediaType as AttachmentReference['mediaType'],
     size: item.size as number, selected: boolean(item.selected) }
+  if (item.textStatus !== undefined) {
+    if (!['ready', 'unreadable', 'image'].includes(item.textStatus as string) || !Number.isSafeInteger(item.textLength) ||
+        (item.textLength as number) < 0 || (item.textLength as number) > IMPORT_LIMITS.textCharacters ||
+        (item.textStatus === 'image') !== result.mediaType.startsWith('image/')) throw new Error('Invalid extraction metadata.')
+    result.textStatus = item.textStatus as AttachmentReference['textStatus']
+    result.textLength = item.textLength as number
+  }
+  if (item.warning !== undefined) result.warning = text(item.warning, 300)
+  return result
 }
 
 function workspace(value: unknown): Workspace {

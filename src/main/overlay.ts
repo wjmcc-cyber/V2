@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, screen, Tray } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, screen, shell, Tray } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -11,12 +11,15 @@ import { createTrayIcon } from './tray-icon.ts'
 import { ChatGPTView } from './chatgpt-view.ts'
 import { OverlayShortcut } from './shortcut.ts'
 import { WorkspaceStore } from './workspace-store.ts'
+import { FileImports } from './file-imports.ts'
+import { workspaceId } from './workspace-policy.ts'
 
 export class OverlayWindow {
   readonly window: BrowserWindow
   readonly provider: ChatGPTView
   readonly shortcut: OverlayShortcut
   readonly workspaces: WorkspaceStore
+  readonly imports: FileImports
   tray: Tray | null = null
   trayMenu: Menu | null = null
   private store: WindowStore
@@ -30,6 +33,7 @@ export class OverlayWindow {
   constructor(store: WindowStore, saved: SavedWindowState, error: string | null, workspaces: WorkspaceStore, fixtureOrigin?: string) {
     this.store = store
     this.workspaces = workspaces
+    this.imports = new FileImports(app.getPath('userData'), workspaces, join(__dirname, 'import-worker.cjs'))
     this.storageError = null
     this.loadWarning = error
     const bounds = fitWindowBounds(saved.bounds, this.workAreas())
@@ -287,8 +291,21 @@ export class OverlayWindow {
     workspaceCommand('workspaces:create', 1, name => this.workspaces.create(name))
     workspaceCommand('workspaces:select', 1, id => this.workspaces.select(id))
     workspaceCommand('workspaces:update', 2, (id, edit) => this.workspaces.update(id, edit))
-    workspaceCommand('workspaces:delete', 2, (id, name) => this.workspaces.remove(id, name))
+    workspaceCommand('workspaces:delete', 2, (id, name) => this.imports.removeWorkspace(id, name))
     workspaceCommand('workspaces:save', 0, async () => { await this.workspaces.flush(); return this.workspaces.getState() })
+    workspaceCommand('files:pick', 1, async id => {
+      workspaceId(id)
+      const state = this.workspaces.getState()
+      if (state.readOnly || !state.data.workspaces.some(item => item.id === id)) throw new Error('Workspace is unavailable.')
+      const result = await dialog.showOpenDialog(this.window, { title: 'Import files into this workspace',
+        properties: ['openFile', 'multiSelections'], filters: [{ name: 'Supported documents and images', extensions: ['txt', 'md', 'markdown', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp'] }] })
+      return result.canceled ? { added: 0, issues: [] } : this.imports.importBatch(id, result.filePaths)
+    })
+    workspaceCommand('files:import', 2, (id, paths) => this.imports.importBatch(id, paths))
+    workspaceCommand('files:remove', 2, (id, fileId) => this.imports.remove(id, fileId))
+    workspaceCommand('files:select', 3, (id, fileId, selected) => this.workspaces.changeAttachment(id, fileId, selected))
+    workspaceCommand('files:preview', 2, (id, fileId) => this.imports.preview(id, fileId))
+    workspaceCommand('files:show', 2, async (id, fileId) => { shell.showItemInFolder(await this.imports.savedFile(id, fileId)) })
     const providerCommand = (channel: string, action: () => unknown): void => {
       ipcMain.handle(channel, (event, ...args: unknown[]) => {
         trusted(event); noArguments(args); return action()

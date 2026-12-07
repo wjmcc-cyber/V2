@@ -4,7 +4,7 @@ A personal Windows desktop app for ChatGPT and reusable project context.
 
 ## Current status
 
-Chunks 1–6 of 10 are implemented: the floating desktop window embeds ChatGPT with a persistent session, native opacity, a configurable global shortcut and locally saved named workspaces. Manual account sign-in and continued recognition after a process restart were verified on Windows on December 6, 2026, for the tested account. Provider restrictions and session expiry still apply. File imports, context transfer and automatic preparation/submission are not implemented yet.
+Chunks 1–7 of 10 are implemented: the floating desktop window embeds ChatGPT with a persistent session, native opacity, a configurable global shortcut, locally saved workspaces and bounded local file imports. Manual account sign-in and continued recognition after a process restart were verified on Windows on December 6, 2026, for the tested account. Provider restrictions and session expiry still apply. Context assembly/transfer and automatic preparation/submission are not implemented yet.
 
 **ChatGPT only:** sign into the embedded website using your existing account. There are no other providers, custom provider URLs, API keys, included subscriptions, backend services, app telemetry or app analytics. ChatGPT's website connects directly to OpenAI and its services and follows their own data practices.
 
@@ -113,12 +113,34 @@ Choose a workspace in the toolbar and select **Edit workspaces**. The editor sit
 
 - **Personal** is created on first launch. Use **New workspace name → Create workspace** to add another, or **Workspace name → Rename** to change a name. Names are unique, case-insensitive, and limited to 80 characters; the maximum is 50 workspaces.
 - Instructions (up to 50,000 characters), reference notes (up to 100,000 characters) and future context preferences save locally as you type. Rename and Create require their buttons. The selected workspace is saved too. Check **Saved on this computer** before relying on a saved edit.
-- **Delete workspace…** opens a confirmation with Cancel. The last workspace cannot be deleted. Deletion removes only that workspace's local record and file references; it does not delete ChatGPT conversations or modify other workspaces. File cleanup belongs to chunk 7.
-- Automatic preparation and submission preferences are stored but inactive until chunk 9; both start off. No workspace text is sent to ChatGPT in this build. File references are displayed as local references, not as provider attachments. Adding/importing files arrives in chunk 7; preview/copy arrives in chunk 8.
+- **Delete workspace…** opens a confirmation with Cancel. The last workspace cannot be deleted. Deletion removes that workspace's record and cleans its unshared imported copies after metadata is saved. It does not delete ChatGPT conversations, source files or other workspaces. If saving/cleanup fails, copies are retained and a notice explains the result.
+- Automatic preparation and submission preferences are stored but inactive until chunk 9; both start off. No workspace text is sent to ChatGPT in this build. Imported files are local references, not provider attachments. Combined context preview/copy arrives in chunk 8.
 
 Data is saved to `%APPDATA%\Context Overlay\workspaces.json`, outside Git, using serialized same-directory temporary writes and atomic replacement. The file is limited to 8 MiB. Attachment references use opaque IDs and validated metadata, not renderer-supplied filesystem paths.
 
 If saving fails, edits remain in memory and **Retry saving** is available. A normal Quit retries saving; if workspace changes still cannot be saved, the app stays open and shows the error. If the existing JSON is unreadable, malformed or oversized, it remains untouched and workspace editing is disabled. Quit, back up that file, resolve the file problem, then restart. Do not delete personal data as a first troubleshooting step.
+
+## File imports
+
+1. Select a workspace, open **Edit workspaces** and scroll to **Saved files**.
+2. Choose **Import files…**, or drag files from Windows into the outlined drop zone. Drops outside this zone are not workspace imports. Supported extensions: `.txt`, `.md`, `.markdown`, `.pdf`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`.
+3. Review the filename, MIME type, byte size, extraction result and warnings. **View extracted text** displays a local preview of up to 20,000 characters, with the full extracted character count. **Include as a future context reference** saves selection for chunk 8; it does not send anything.
+4. **Show saved file** reveals the independent copy in Explorer. To attach it, use ChatGPT's own Add files / + control and pick that copy or your original. The app does not upload or report successful provider attachments. Images retain their original bytes and require manual attachment; copying text later will not attach them.
+5. **Remove file** removes its workspace reference and deletes unshared owned copies after the metadata save succeeds. Your source remains untouched. Workspace deletion uses the same cleanup rules. Cleanup failures show a notice; unused copies can remain after a failed save, crash or blocked deletion, so check the imports folder before removing data manually.
+
+| Limit | Value |
+| --- | --- |
+| Files per batch / total batch size | 10 / 50 MiB |
+| Text or Markdown file | 2 MiB |
+| PDF file / pages extracted | 20 MiB / 200 pages |
+| Image file | 10 MiB |
+| Files / total bytes per workspace | 100 / 100 MiB |
+| Extracted text per file | 200,000 characters |
+| Extraction worker deadline / JS heap | 20 seconds / 192 MiB old generation + 32 MiB young generation |
+
+Text supports strict UTF-8 and BOM-marked UTF-16, with normalized line endings. Mozilla PDF.js extracts selectable text; there is no OCR, password prompt or PDF script execution feature. Encrypted, malformed, empty and text/page-limit documents retain their original copies with a visible warning, no usable text and selection off. Content is not silently truncated and marked complete. Oversized files, unsupported extensions, nonlocal/UNC paths, folders, symbolic links and mismatched PDF/image signatures are rejected before being added. Signature checks identify the expected format; they are not a full image-integrity scan.
+
+Copies live under `%APPDATA%\Context Overlay\imports\<opaque-ID>\original\<filename>`; extracted text is in the same ID folder's `text.txt`. Workspace JSON stores metadata and opaque IDs, never source paths or extracted text. Import processing is serialized and asynchronous; text/PDF parsing runs in a resource-limited worker so the UI remains available. Library diagnostics are suppressed instead of logging document content. Quit cancels unfinished imports, cleans partial copies, then flushes workspace metadata; completed imports remain saved. Switching workspaces does not redirect an in-progress import to a different workspace.
 
 ## Architecture and data
 
@@ -131,7 +153,7 @@ If saving fails, edits remain in memory and **Retry saving** is available. A nor
 
 Node integration is disabled, context isolation and sandboxing are enabled, navigation and popups from the local UI are denied, and permissions are denied by default. The ChatGPT view is separate from the trusted app UI and receives no preload bridge.
 
-Electron's user-data directory is `%APPDATA%\Context Overlay`. Window preferences are written atomically to `window.json` and workspace records to `workspaces.json`. Browser sessions and future copied imports also belong outside this repository. This build has no imported files. Native IPC accepts only the exact trusted local page's main frame, validates arguments, and exposes no arbitrary filesystem or IPC access. Logs must never include credentials, cookies, prompts or document contents.
+Electron's user-data directory is `%APPDATA%\Context Overlay`. Window preferences are written atomically to `window.json`, workspace records to `workspaces.json`, and imported copies/text to `imports/`. Browser sessions also remain outside this repository. Native IPC accepts only the exact trusted local page's main frame, validates arguments, and exposes no arbitrary filesystem or IPC access. Logs must never include credentials, cookies, prompts or document contents.
 
 ## Troubleshooting
 
@@ -146,5 +168,7 @@ Electron's user-data directory is `%APPDATA%\Context Overlay`. Window preference
 ## Toolchain decisions
 
 Exact package versions are pinned in `package.json` and `package-lock.json`. Electron provides the native desktop runtime; React and React DOM render the interface; TypeScript checks contracts; Vite bundles the renderer; electron-vite coordinates main/preload/renderer builds; electron-builder creates the Windows installer; ESLint, its JavaScript rules and typescript-eslint check code; the three `@types` packages provide Node and React declarations. Node's built-in test runner avoids a separate test dependency.
+
+`pdfjs-dist` 6.5.438 adds Mozilla-maintained local PDF text extraction; its optional `@napi-rs/canvas` dependency supplies the Node compatibility primitives used by the legacy build. Parsing runs in a dedicated Node worker; the package requires Node >=22.13 or >=24, compatible with the chosen runtime. PDF.js's own bundled font/CMap resources are loaded locally. Packaging of these worker/assets/native optional dependencies must still be checked in chunk 10. Drop handling follows Electron's [webUtils guidance](https://www.electronjs.org/docs/latest/api/web-utils); the preload accepts actual disk-backed Files without returning their source paths to web content. See [PDF.js](https://mozilla.github.io/pdf.js/) for the parser.
 
 Compatibility was checked against npm package metadata and official [Electron security guidance](https://www.electronjs.org/docs/latest/tutorial/security), [electron-vite setup](https://electron-vite.org/guide/), [Vite prerequisites](https://vite.dev/guide/), and [electron-builder documentation](https://www.electron.build/). npm metadata is authoritative for the selected electron-vite 6 / Vite 8 versions where the guide still describes an older release.

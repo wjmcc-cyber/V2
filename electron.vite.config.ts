@@ -1,7 +1,11 @@
 import { defineConfig } from 'electron-vite'
+import { resolve } from 'node:path'
 
 export default defineConfig({
-  main: {},
+  main: { build: { rollupOptions: {
+    input: { index: resolve('src/main/index.ts'), 'import-worker': resolve('src/main/import-worker.ts') },
+    output: { entryFileNames: chunk => chunk.name === 'import-worker' ? 'import-worker.cjs' : '[name].js' }
+  } } },
   preload: {
     build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } } }
   },

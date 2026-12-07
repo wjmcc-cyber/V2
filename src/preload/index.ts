@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { DesktopInfo, DesktopWindowState, ProviderState } from '../shared/desktop'
 import type { WorkspaceEdit, WorkspaceState } from '../shared/workspaces'
 
@@ -16,6 +16,17 @@ const desktopInfo: DesktopInfo = Object.freeze({
   updateWorkspace: (id: string, edit: WorkspaceEdit) => ipcRenderer.invoke('workspaces:update', id, edit),
   deleteWorkspace: (id: string, confirmedName: string) => ipcRenderer.invoke('workspaces:delete', id, confirmedName),
   saveWorkspaces: () => ipcRenderer.invoke('workspaces:save'),
+  pickWorkspaceFiles: (id: string) => ipcRenderer.invoke('files:pick', id),
+  importDroppedFiles: (id: string, files: File[]) => {
+    if (!Array.isArray(files) || files.length > 10) return Promise.reject(new Error('Drop up to 10 local files.'))
+    const paths = files.map(file => webUtils.getPathForFile(file))
+    if (paths.some(path => !path)) return Promise.reject(new Error('Drop files backed by local files on disk.'))
+    return ipcRenderer.invoke('files:import', id, paths)
+  },
+  removeWorkspaceFile: (id: string, fileId: string) => ipcRenderer.invoke('files:remove', id, fileId),
+  selectWorkspaceFile: (id: string, fileId: string, selected: boolean) => ipcRenderer.invoke('files:select', id, fileId, selected),
+  previewWorkspaceFile: (id: string, fileId: string) => ipcRenderer.invoke('files:preview', id, fileId),
+  showWorkspaceFile: (id: string, fileId: string) => ipcRenderer.invoke('files:show', id, fileId),
   onWorkspacesChanged: (listener: (state: WorkspaceState) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, state: WorkspaceState): void => listener(state)
     ipcRenderer.on('workspaces:changed', handler)

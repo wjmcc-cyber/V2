@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, globalShortcut, screen } from 'electron'
+import { app, dialog, globalShortcut, screen } from 'electron'
 import type { OverlayWindow } from './overlay.ts'
 import { fitWindowBounds } from './window-state.ts'
 
@@ -195,6 +195,59 @@ async function checkWorkspaces(overlay: OverlayWindow): Promise<void> {
   console.log('Workspace desktop check passed: create/edit/rename, confirmed deletion and cancellation, selection, preferences, narrow layout and existing chat preservation.')
 }
 
+async function checkImports(overlay: OverlayWindow): Promise<void> {
+  const local = overlay.window.webContents
+  const execute = (code: string): Promise<unknown> => local.executeJavaScript(code)
+  const id = overlay.workspaces.getState().data.selectedId
+  const files = () => overlay.workspaces.getState().data.workspaces.find(item => item.id === id)!.attachments
+  const sources = join(app.getPath('userData'), 'source-fixtures')
+  const remoteId = overlay.provider.view.webContents.id
+  await execute("document.querySelector('button[aria-controls=\"workspace-editor\"]').click()")
+  await until(async () => await execute("Boolean(document.querySelector('.file-drop-zone'))") === true, 'file import controls')
+  const previous = dialog.showOpenDialog
+  dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: ['local.txt', 'local.pdf', 'local.png', 'encrypted.pdf'].map(name => join(sources, name)) })) as typeof dialog.showOpenDialog
+  try {
+    await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Import files…').click()")
+    await until(() => files().length === 4, 'file picker callback imports and extracts')
+    await until(async () => await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Import files…')?.disabled") === false, 'import batch completed')
+  } finally { dialog.showOpenDialog = previous }
+  assert.equal(files().find(file => file.name === 'local.pdf')?.textStatus, 'ready', 'Bundled PDF worker extracts text in Electron')
+  assert.match(files().find(file => file.name === 'encrypted.pdf')?.warning || '', /encrypted|password-protected/)
+  assert.equal(files().find(file => file.name === 'local.png')?.textStatus, 'image')
+  // Chromium creates a disk-backed File; a synthetic drop then exercises webUtils,
+  // the isolated preload bridge, validated IPC and the real React drop handler.
+  local.debugger.attach('1.3')
+  try {
+    await execute("(() => { const input = document.createElement('input'); input.type = 'file'; input.id = 'smoke-import-file'; input.hidden = true; document.body.append(input) })()")
+    const document = await local.debugger.sendCommand('DOM.getDocument')
+    const input = await local.debugger.sendCommand('DOM.querySelector', { nodeId: document.root.nodeId, selector: '#smoke-import-file' })
+    await local.debugger.sendCommand('DOM.setFileInputFiles', { nodeId: input.nodeId, files: [join(sources, 'local.md')] })
+    await execute("(() => { const data = new DataTransfer(); data.items.add(document.querySelector('#smoke-import-file').files[0]); document.querySelector('.file-drop-zone').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data })); })()")
+    await until(() => files().some(file => file.name === 'local.md'), 'disk-backed drag-and-drop import')
+  } finally { local.debugger.detach(); await execute("document.querySelector('#smoke-import-file')?.remove()") }
+  await until(async () => await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Import files…')?.disabled") === false, 'drop batch completed')
+  await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'View extracted text').click()")
+  await until(async () => await execute("document.querySelector('.file-text-preview pre')?.textContent") === 'Synthetic imported text', 'visible local text preview')
+  const text = files().find(file => file.name === 'local.txt')!
+  await execute("document.querySelector('.workspace-file-list input[type=checkbox]').click()")
+  await until(() => files().find(file => file.id === text.id)?.selected === false, 'file reference selection')
+  await until(async () => await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Remove file')?.disabled") === false)
+  await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Remove file').click()")
+  await until(() => !files().some(file => file.id === text.id), 'remove imported file')
+  await until(async () => await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Import files…')?.disabled") === false, 'owned-copy cleanup complete')
+  assert.equal(await readFile(join(sources, 'local.txt'), 'utf8'), 'Synthetic imported text', 'Original remains untouched')
+  assert.equal(await execute(`window.contextOverlay.importDroppedFiles('${id}', [new File(['fake'], 'fake.txt')]).then(() => false, () => true)`), true, 'In-memory File cannot claim a disk path')
+  await execute("document.querySelector('.workspace-files').scrollIntoView({ block: 'start' })")
+  await until(async () => await execute("document.querySelector('.workspace-editor-slot').scrollTop > 0") === true, 'file controls scrolled into view')
+  await new Promise(resolve => setTimeout(resolve, 100)) // Let the compositor paint the synthetic evidence frame.
+  await mkdir(join(app.getAppPath(), '.runtime'), { recursive: true })
+  await writeFile(join(app.getAppPath(), '.runtime', 'imports-desktop.png'), (await local.capturePage()).toPNG())
+  await execute("document.querySelector('button[aria-controls=\"workspace-editor\"]').click()")
+  await checkProviderGeometry(overlay)
+  assert.equal(overlay.provider.view.webContents.id, remoteId)
+  console.log('Native imports check passed: picker callback, bundled PDF worker, encrypted warning, disk-backed drop bridge, preview, selection, removal and original-file preservation.')
+}
+
 async function checkProvider(overlay: OverlayWindow, phase: string): Promise<void> {
   const provider = overlay.provider
   const remote = provider.view.webContents
@@ -295,6 +348,11 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
   }
   await checkProvider(overlay, phase)
 
+  if (phase === 'imports') {
+    await checkImports(overlay)
+    return false
+  }
+
   if (phase === 'workspaces') {
     await checkWorkspaces(overlay)
     return false
@@ -305,6 +363,10 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     await checkOpacity(overlay)
     await checkShortcut(overlay)
     const savedWorkspace = overlay.workspaces.getState().data
+    const importedOwner = savedWorkspace.workspaces.find(item => item.attachments.some(file => file.name === 'local.pdf'))
+    const importedPdf = importedOwner?.attachments.find(file => file.name === 'local.pdf')
+    assert.ok(importedOwner && importedPdf, 'Imported metadata survived process restarts')
+    assert.match((await overlay.imports.preview(importedOwner.id, importedPdf.id)).text, /Synthetic PDF text/, 'Extracted PDF text survived process restarts')
     const project = savedWorkspace.workspaces.find(item => item.id === savedWorkspace.selectedId)
     assert.equal(project?.name, 'Renamed synthetic project')
     assert.equal(project?.instructions, 'Synthetic reusable instructions')
