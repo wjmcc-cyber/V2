@@ -1,3 +1,5 @@
+import type { WorkspaceEdit, WorkspaceState } from './workspaces'
+
 export interface DesktopInfo {
   readonly appName: 'Context Overlay'
   readonly integration: 'ChatGPT'
@@ -7,6 +9,13 @@ export interface DesktopInfo {
   setShortcut(value: string): Promise<DesktopWindowState>
   hideWindow(): Promise<void>
   quit(): Promise<void>
+  getWorkspaces(): Promise<WorkspaceState>
+  createWorkspace(name: string): Promise<WorkspaceState>
+  selectWorkspace(id: string): Promise<WorkspaceState>
+  updateWorkspace(id: string, edit: WorkspaceEdit): Promise<WorkspaceState>
+  deleteWorkspace(id: string, confirmedName: string): Promise<WorkspaceState>
+  saveWorkspaces(): Promise<WorkspaceState>
+  onWorkspacesChanged(listener: (state: WorkspaceState) => void): () => void
   onWindowStateChanged(listener: (state: DesktopWindowState) => void): () => void
   getProviderState(): Promise<ProviderState>
   retryChatGPT(): Promise<void>

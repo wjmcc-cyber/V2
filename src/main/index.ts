@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { OverlayWindow } from './overlay.ts'
 import { WindowStore } from './window-store.ts'
+import { WorkspaceStore } from './workspace-store.ts'
 
 app.setName('Context Overlay')
 
@@ -27,9 +28,14 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault()
     if (savingBeforeQuit) return
     savingBeforeQuit = true
-    void Promise.all([overlay.persist(), overlay.provider.flush()]).catch(() => {
+    void Promise.all([overlay.persist(), overlay.provider.flush(), overlay.workspaces.flush()]).catch(() => {
       console.error('Browser session could not be flushed before exit.')
     }).finally(() => {
+      if (overlay?.workspaces.getState().saving) {
+        savingBeforeQuit = false
+        overlay.show()
+        return // Keep unsaved personal edits available for retry rather than discarding them.
+      }
       quitting = true
       overlay?.prepareToQuit()
       app.quit()
@@ -41,8 +47,10 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionCheckHandler(() => false)
     const store = new WindowStore(app.getPath('userData'))
     const { state, error } = await store.load()
+    const workspaces = new WorkspaceStore(app.getPath('userData'))
+    await workspaces.load()
     const fixtureOrigin = smokePhase ? process.argv.find(arg => arg.startsWith('--smoke-provider-origin='))?.slice('--smoke-provider-origin='.length) : undefined
-    overlay = new OverlayWindow(store, state, error, fixtureOrigin)
+    overlay = new OverlayWindow(store, state, error, workspaces, fixtureOrigin)
     await overlay.load()
     if (smokePhase) {
       const { runSmokeCheck } = await import('./smoke-check.ts')

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, globalShortcut, screen } from 'electron'
 import type { OverlayWindow } from './overlay.ts'
@@ -113,6 +113,88 @@ async function checkShortcut(overlay: OverlayWindow): Promise<void> {
   console.log('Shortcut check passed: native registration, show/hide/focus, minimized recovery, page preservation, conflict retention and settings form replacement.')
 }
 
+async function checkWorkspaces(overlay: OverlayWindow): Promise<void> {
+  const window = overlay.window
+  const execute = (code: string): Promise<unknown> => window.webContents.executeJavaScript(code)
+  const input = async (selector: string, value: string, type = 'HTMLInputElement'): Promise<void> => {
+    await execute(`(() => {
+      const field = document.querySelector(${JSON.stringify(selector)});
+      Object.getOwnPropertyDescriptor(${type}.prototype, 'value').set.call(field, ${JSON.stringify(value)});
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+  }
+  const original = overlay.workspaces.getState().data.selectedId
+  const remote = overlay.provider.view.webContents
+  const remoteId = remote.id
+  const remoteUrl = remote.getURL()
+  await remote.executeJavaScript("window.__workspaceMarker = 'existing-chat'")
+  await execute(`window.contextOverlay.updateWorkspace('${original}', { notes: 'Retain original notes' })`)
+  await execute("document.querySelector('button[aria-controls=\"workspace-editor\"]').click()")
+  await until(async () => await execute("Boolean(document.querySelector('#new-workspace-name'))") === true, 'workspace editor visible')
+  await checkProviderGeometry(overlay)
+  await input('#new-workspace-name', 'Synthetic project')
+  await execute("document.querySelector('#new-workspace-name').closest('form').requestSubmit()")
+  await until(() => overlay.workspaces.getState().data.workspaces.some(item => item.name === 'Synthetic project'), 'create workspace from form')
+  const selected = overlay.workspaces.getState().data.selectedId
+  await until(async () => await execute("document.querySelector('#workspace-name')?.value") === 'Synthetic project', 'new workspace editor')
+  await input('#workspace-instructions', 'Synthetic reusable instructions', 'HTMLTextAreaElement')
+  await input('#workspace-notes', 'Synthetic reference notes', 'HTMLTextAreaElement')
+  await execute("document.querySelector('#workspace-auto-load').click(); document.querySelector('#workspace-auto-send').click()")
+  await until(() => overlay.workspaces.getState().data.workspaces.find(item => item.id === selected)?.autoSendContext === true, 'saved context preferences')
+  await input('#workspace-name', 'Renamed synthetic project')
+  await execute("document.querySelector('#workspace-name').closest('form').requestSubmit()")
+  await until(() => overlay.workspaces.getState().data.workspaces.find(item => item.id === selected)?.name === 'Renamed synthetic project', 'rename workspace')
+  assert.equal(await execute("window.contextOverlay.updateWorkspace('../../bad', { notes: 'bad' }).then(() => false, () => true)"), true)
+  assert.equal(await execute(`window.contextOverlay.updateWorkspace('${selected}', { provider: 'other' }).then(() => false, () => true)`), true)
+  await execute("window.contextOverlay.createWorkspace('Disposable workspace')")
+  await until(async () => await execute("document.querySelector('#workspace-name')?.value") === 'Disposable workspace', 'disposable workspace editor')
+  const disposable = overlay.workspaces.getState().data.selectedId
+  const deleteButton = "Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Delete workspace…').click()"
+  await execute(deleteButton)
+  await until(async () => await execute("Boolean(document.querySelector('.workspace-confirm'))") === true, 'visible delete confirmation')
+  assert.ok(overlay.workspaces.getState().data.workspaces.some(item => item.id === disposable))
+  await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Cancel deletion').click()")
+  assert.ok(overlay.workspaces.getState().data.workspaces.some(item => item.id === disposable))
+  await execute(deleteButton)
+  await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Confirm delete workspace').click()")
+  await until(() => !overlay.workspaces.getState().data.workspaces.some(item => item.id === disposable), 'confirmed local deletion')
+  await execute(`(() => {
+    const select = document.querySelector('#workspace-select'); select.value = '${original}';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`)
+  await until(() => overlay.workspaces.getState().data.selectedId === original, 'workspace selector')
+  assert.equal(overlay.workspaces.getState().data.workspaces.find(item => item.id === original)?.notes, 'Retain original notes')
+  const bounds = window.getBounds()
+  window.setSize(480, 600)
+  await until(() => !overlay.provider.view.getVisible(), 'narrow editor keeps native browser out of the way')
+  await until(async () => await execute("Math.abs(document.querySelector('.workspace-editor-slot').getBoundingClientRect().width - document.querySelector('main').getBoundingClientRect().width) <= 1") === true, 'narrow editor spans the available width including its scrollbar')
+  await execute("document.querySelector('button[aria-controls=\"workspace-editor\"]').click()")
+  await checkProviderGeometry(overlay)
+  window.setBounds(bounds)
+  await checkProviderGeometry(overlay)
+  await execute(`window.contextOverlay.selectWorkspace('${selected}')`)
+  assert.equal(remote.id, remoteId)
+  assert.equal(remote.getURL(), remoteUrl)
+  assert.equal(await remote.executeJavaScript('window.__workspaceMarker'), 'existing-chat')
+  await overlay.workspaces.flush()
+  assert.equal(overlay.workspaces.path, join(app.getPath('userData'), 'workspaces.json'))
+  await unlink(overlay.workspaces.path)
+  await mkdir(overlay.workspaces.path) // Block only this disposable profile's workspace file.
+  await execute(`window.contextOverlay.updateWorkspace('${selected}', { notes: 'Retained through failed Quit' })`)
+  overlay.hide()
+  app.quit()
+  await until(() => Boolean(overlay.workspaces.getState().error) && window.isVisible(), 'failed save cancels Quit with edits available')
+  assert.equal(window.isDestroyed(), false)
+  assert.equal(overlay.workspaces.getState().saving, true)
+  await rmdir(overlay.workspaces.path)
+  await execute('window.contextOverlay.saveWorkspaces()')
+  assert.equal(overlay.workspaces.getState().saving, false)
+  assert.equal(overlay.workspaces.getState().error, null)
+  // Quit must flush this final edit without a renderer autosave delay or manual Save.
+  await execute(`window.contextOverlay.updateWorkspace('${selected}', { notes: 'Saved on graceful quit' })`)
+  console.log('Workspace desktop check passed: create/edit/rename, confirmed deletion and cancellation, selection, preferences, narrow layout and existing chat preservation.')
+}
+
 async function checkProvider(overlay: OverlayWindow, phase: string): Promise<void> {
   const provider = overlay.provider
   const remote = provider.view.webContents
@@ -213,10 +295,21 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
   }
   await checkProvider(overlay, phase)
 
+  if (phase === 'workspaces') {
+    await checkWorkspaces(overlay)
+    return false
+  }
+
   if (phase === 'write') {
     await until(async () => await execute("document.querySelector('button[aria-label=\"Always on top\"]')?.disabled") === false, 'initial toolbar enabled')
     await checkOpacity(overlay)
     await checkShortcut(overlay)
+    const savedWorkspace = overlay.workspaces.getState().data
+    const project = savedWorkspace.workspaces.find(item => item.id === savedWorkspace.selectedId)
+    assert.equal(project?.name, 'Renamed synthetic project')
+    assert.equal(project?.instructions, 'Synthetic reusable instructions')
+    assert.equal(project?.notes, 'Saved on graceful quit')
+    assert.equal(project?.autoSendContext, true)
     await execute("document.querySelector('button[aria-label=\"Always on top\"]').click()")
     await until(() => window.isAlwaysOnTop(), 'native pin from toolbar')
     await until(async () => await execute("document.querySelector('button[aria-label=\"Always on top\"]')?.getAttribute('aria-pressed')") === 'true')
@@ -293,6 +386,8 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     assert.equal(window.isAlwaysOnTop(), false)
     assert.equal(window.getOpacity(), 1)
     assert.ok(overlay.getState().storageError, 'Corrupt settings produce a visible warning')
+    assert.equal(overlay.workspaces.getState().readOnly, true)
+    assert.ok(overlay.workspaces.getState().error)
     console.log('Desktop corrupt-settings check passed: safe defaults and warning.')
   } else {
     throw new Error('Unknown smoke phase')

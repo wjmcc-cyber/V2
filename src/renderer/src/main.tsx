@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { DesktopWindowState, ProviderState } from '../../shared/desktop'
+import type { WorkspaceState } from '../../shared/workspaces'
+import { WorkspacePanel } from './WorkspacePanel'
 import './styles.css'
 
 function App(): React.JSX.Element {
@@ -11,16 +13,26 @@ function App(): React.JSX.Element {
   const [shortcutBusy, setShortcutBusy] = useState(false)
   const [shortcutInputError, setShortcutInputError] = useState<string | null>(null)
   const [provider, setProvider] = useState<ProviderState | null>(null)
+  const [workspaces, setWorkspaces] = useState<WorkspaceState | null>(null)
+  const [workspaceOpen, setWorkspaceOpen] = useState(false)
+  const selectedWorkspace = workspaces?.data.workspaces.find(item => item.id === workspaces.data.selectedId)
   const viewport = useRef<HTMLDivElement>(null)
+
+  function receiveWorkspaces(state: WorkspaceState): void {
+    setWorkspaces(current => !current || state.revision >= current.revision ? state : current)
+  }
   useEffect(() => {
     let active = true
     const unsubscribe = window.contextOverlay.onWindowStateChanged(state => { if (active) setWindowState(state) })
     const unsubscribeProvider = window.contextOverlay.onProviderStateChanged(state => { if (active) setProvider(state) })
+    const unsubscribeWorkspaces = window.contextOverlay.onWorkspacesChanged(state => { if (active) receiveWorkspaces(state) })
+    window.contextOverlay.getWorkspaces().then(state => { if (active) receiveWorkspaces(state) })
+      .catch(() => { if (active) setError('Workspaces are unavailable. Please restart the app.') })
     window.contextOverlay.getWindowState().then(state => { if (active) setWindowState(state) })
       .catch(() => { if (active) setError('Window controls are unavailable. Please restart the app.') })
     window.contextOverlay.getProviderState().then(state => { if (active) setProvider(state) })
       .catch(() => { if (active) setError('ChatGPT controls are unavailable. Please restart the app.') })
-    return () => { active = false; unsubscribe(); unsubscribeProvider() }
+    return () => { active = false; unsubscribe(); unsubscribeProvider(); unsubscribeWorkspaces() }
   }, [])
 
   useEffect(() => {
@@ -43,7 +55,7 @@ function App(): React.JSX.Element {
     window.addEventListener('resize', report)
     report()
     return () => { observer.disconnect(); window.removeEventListener('resize', report) }
-  }, [provider, windowState, error])
+  }, [provider, windowState, error, workspaceOpen])
 
   function providerAction(action: () => Promise<void>): void {
     void action().catch(() => setError('That action could not be completed. Please try again.'))
@@ -85,6 +97,14 @@ function App(): React.JSX.Element {
         <span className="service">ChatGPT</span>
       </header>
       <div className="toolbar" role="toolbar" aria-label="Window controls">
+        <label className="workspace-selector-label" htmlFor="workspace-select">Workspace</label>
+        <select id="workspace-select" value={workspaces?.data.selectedId || ''} disabled={!workspaces || workspaces.readOnly}
+          onChange={event => { void window.contextOverlay.selectWorkspace(event.currentTarget.value).then(receiveWorkspaces).catch(() => setError('Workspace selection failed.')) }}>
+          {!workspaces && <option value="">Loading…</option>}
+          {workspaces?.data.workspaces.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
+        </select>
+        <button type="button" aria-expanded={workspaceOpen} aria-controls="workspace-editor" disabled={!workspaces}
+          onClick={() => setWorkspaceOpen(open => !open)}>{workspaceOpen ? 'Close workspace editor' : 'Edit workspaces'}</button>
         <button type="button" disabled={!provider?.canGoBack} onClick={() => providerAction(() => window.contextOverlay.goBackInChatGPT())}>Back</button>
         <button type="button" onClick={() => providerAction(() => window.contextOverlay.retryChatGPT())}>
           {provider?.signInWarning ? 'Return to ChatGPT' : provider?.status === 'failed' ? 'Retry ChatGPT' : 'Reload ChatGPT'}
@@ -119,6 +139,10 @@ function App(): React.JSX.Element {
         {shortcutInputError && <p role="alert">{shortcutInputError}</p>}
       </details>
       {windowState?.shortcutError && <p className="controls-error" role="alert">{windowState.shortcutError}</p>}
+      {workspaces?.error && <div className="controls-error workspace-storage-error" role="alert">
+        <span>{workspaces.error}</span>
+        {!workspaces.readOnly && <button type="button" onClick={() => { void window.contextOverlay.saveWorkspaces().then(receiveWorkspaces).catch(() => setError('Workspace saving failed.')) }}>Retry saving</button>}
+      </div>}
       {(error || windowState?.storageError) && <p className="controls-error" role="alert">{error || windowState?.storageError}</p>}
       {provider?.signInWarning && <p className="controls-error" role="alert">{provider.signInWarning}</p>}
       <div className="provider-status" role="status" aria-live="polite">
@@ -130,7 +154,10 @@ function App(): React.JSX.Element {
         <button type="button" onClick={() => providerAction(() => window.contextOverlay.openPendingLink())}>Open link</button>
         <button type="button" onClick={() => providerAction(() => window.contextOverlay.dismissPendingLink())}>Dismiss</button>
       </div>}
-      <main className="provider-main">
+      <main className={`provider-main ${workspaceOpen ? 'workspace-open' : ''}`}>
+        {workspaceOpen && workspaces && selectedWorkspace && <div id="workspace-editor" className="workspace-editor-slot">
+          <WorkspacePanel key={selectedWorkspace.id} workspace={selectedWorkspace} state={workspaces} receive={receiveWorkspaces} />
+        </div>}
         <div ref={viewport} className="provider-viewport" aria-label="Embedded ChatGPT">
           {provider?.status === 'failed' && <div className="provider-fallback">
             <h2>ChatGPT couldn’t load</h2>
@@ -141,7 +168,7 @@ function App(): React.JSX.Element {
       </main>
       <footer>
         <span>{!windowState ? 'Loading window preferences...' : windowState.closeToTray ? 'Closing hides to tray. Use tray > Quit Context Overlay to exit.' : 'Closing quits the app.'}</span>
-        <span>Development preview · Step 5 of 10</span>
+        <span>Development preview · Step 6 of 10</span>
       </footer>
     </div>
   )

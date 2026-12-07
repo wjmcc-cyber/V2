@@ -4,7 +4,7 @@ A personal Windows desktop app for ChatGPT and reusable project context.
 
 ## Current status
 
-Chunks 1–5 of 10 are implemented: the floating desktop window embeds the real ChatGPT website in an isolated persistent browser session, with Back, Reload/Retry, supported sign-in popups, browser fallback, native 20–100% whole-window opacity and a configurable global show/hide shortcut. Manual account sign-in and continued recognition after a process restart were verified on Windows on December 6, 2026, for the tested account. Provider restrictions and session expiry still apply. Workspaces, imports and context transfer are not implemented yet.
+Chunks 1–6 of 10 are implemented: the floating desktop window embeds ChatGPT with a persistent session, native opacity, a configurable global shortcut and locally saved named workspaces. Manual account sign-in and continued recognition after a process restart were verified on Windows on December 6, 2026, for the tested account. Provider restrictions and session expiry still apply. File imports, context transfer and automatic preparation/submission are not implemented yet.
 
 **ChatGPT only:** sign into the embedded website using your existing account. There are no other providers, custom provider URLs, API keys, included subscriptions, backend services, app telemetry or app analytics. ChatGPT's website connects directly to OpenAI and its services and follows their own data practices.
 
@@ -57,7 +57,7 @@ npm.cmd start
 npm.cmd run dist:win
 ```
 
-`test` runs focused tests for monitor placement, atomic settings persistence, IPC validation, provider URLs and browser geometry. `test:smoke` must follow `build`: it launches real Electron processes and a synthetic loopback fixture using temporary test data, with no account or internet requirement. It checks the window lifecycle plus browser isolation, popups, navigation, HTTP failure/retry and persistent synthetic cookies/local storage. The fixture is test-only; normal use has no backend or local server. `start` opens the production app. Use the tray's Quit action or press Ctrl+C in the development terminal to stop development; closing the window hides it to the tray.
+`test` runs focused tests for monitor placement, settings/workspace validation and atomic persistence, IPC, provider URLs and browser geometry. `test:smoke` must follow `build`: it launches real Electron processes and a synthetic loopback fixture using temporary test data, with no account or internet requirement. It checks native controls, workspace editing/deletion/restart, save-failure recovery and browser isolation/navigation/session persistence. The fixture is test-only; normal use has no backend or local server. `start` opens the production app. Use the tray's Quit action to save and stop normally; closing the window hides it to the tray. Forced process termination or Ctrl+C cannot guarantee that the latest edits have reached disk.
 
 After a build, `npm.cmd run probe:chatgpt` optionally loads the real site in a fresh anonymous test profile. It records sanitized loading/security metadata and an anonymous-page image in ignored `.runtime/`, then removes its test profile. Do not sign into this disposable probe; use the normal app for account verification. Internet access is required for this probe, and it is deliberately excluded from CI.
 
@@ -107,6 +107,19 @@ Opacity changes pass through validated main-process IPC to Electron's [native wi
 
 `dist:win` is configured to produce an unsigned x64 NSIS installer in `release/`. Packaging acceptance belongs to chunk 10; an installer is not claimed as verified until that check runs. Installation may show an unsigned-app warning.
 
+## Workspaces
+
+Choose a workspace in the toolbar and select **Edit workspaces**. The editor sits beside ChatGPT; on narrow windows it temporarily occupies the content area. Closing the editor restores the same browser view. Switching workspaces does not start a new chat or change the ChatGPT account.
+
+- **Personal** is created on first launch. Use **New workspace name → Create workspace** to add another, or **Workspace name → Rename** to change a name. Names are unique, case-insensitive, and limited to 80 characters; the maximum is 50 workspaces.
+- Instructions (up to 50,000 characters), reference notes (up to 100,000 characters) and future context preferences save locally as you type. Rename and Create require their buttons. The selected workspace is saved too. Check **Saved on this computer** before relying on a saved edit.
+- **Delete workspace…** opens a confirmation with Cancel. The last workspace cannot be deleted. Deletion removes only that workspace's local record and file references; it does not delete ChatGPT conversations or modify other workspaces. File cleanup belongs to chunk 7.
+- Automatic preparation and submission preferences are stored but inactive until chunk 9; both start off. No workspace text is sent to ChatGPT in this build. File references are displayed as local references, not as provider attachments. Adding/importing files arrives in chunk 7; preview/copy arrives in chunk 8.
+
+Data is saved to `%APPDATA%\Context Overlay\workspaces.json`, outside Git, using serialized same-directory temporary writes and atomic replacement. The file is limited to 8 MiB. Attachment references use opaque IDs and validated metadata, not renderer-supplied filesystem paths.
+
+If saving fails, edits remain in memory and **Retry saving** is available. A normal Quit retries saving; if workspace changes still cannot be saved, the app stays open and shows the error. If the existing JSON is unreadable, malformed or oversized, it remains untouched and workspace editing is disabled. Quit, back up that file, resolve the file problem, then restart. Do not delete personal data as a first troubleshooting step.
+
 ## Architecture and data
 
 - `src/main/`: trusted Electron lifecycle, native window, remote-view policy and isolated ChatGPT view.
@@ -118,7 +131,7 @@ Opacity changes pass through validated main-process IPC to Electron's [native wi
 
 Node integration is disabled, context isolation and sandboxing are enabled, navigation and popups from the local UI are denied, and permissions are denied by default. The ChatGPT view is separate from the trusted app UI and receives no preload bridge.
 
-Electron's user-data directory is `%APPDATA%\Context Overlay`. Window preferences are written atomically to `window.json` there. Runtime sessions, future workspaces and copied imports also belong outside this repository. This build has no workspace persistence or imported files. Native IPC accepts only the exact trusted local page's main frame, validates arguments, and exposes no arbitrary filesystem or IPC access. Logs must never include credentials, cookies, prompts or document contents.
+Electron's user-data directory is `%APPDATA%\Context Overlay`. Window preferences are written atomically to `window.json` and workspace records to `workspaces.json`. Browser sessions and future copied imports also belong outside this repository. This build has no imported files. Native IPC accepts only the exact trusted local page's main frame, validates arguments, and exposes no arbitrary filesystem or IPC access. Logs must never include credentials, cookies, prompts or document contents.
 
 ## Troubleshooting
 

@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { spawn } from 'node:child_process'
@@ -55,6 +55,7 @@ try {
   await writeFile(join(directory, 'window.json'), JSON.stringify({
     version: 1, alwaysOnTop: false, maximized: false, opacity: 1, shortcut: 'Ctrl+Alt+Shift+F10'
   }))
+  await run('workspaces')
   await run('write')
   await run('restore')
   await writeFile(join(directory, 'window.json'), JSON.stringify({
@@ -63,8 +64,10 @@ try {
   }))
   await run('offscreen')
   await writeFile(join(directory, 'window.json'), '{corrupt')
+  await writeFile(join(directory, 'workspaces.json'), '{corrupt workspace')
   await run('corrupt')
-  log('All four native Windows lifecycle checks passed.')
+  if (await readFile(join(directory, 'workspaces.json'), 'utf8') !== '{corrupt workspace') throw new Error('Corrupt workspace data was overwritten')
+  log('All five native Windows lifecycle checks passed.')
   }
 } finally {
   await new Promise(resolve => server.close(resolve))

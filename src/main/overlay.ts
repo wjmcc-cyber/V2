@@ -10,11 +10,13 @@ import { isTrustedWindowSender, requireBoolean } from './ipc-policy.ts'
 import { createTrayIcon } from './tray-icon.ts'
 import { ChatGPTView } from './chatgpt-view.ts'
 import { OverlayShortcut } from './shortcut.ts'
+import { WorkspaceStore } from './workspace-store.ts'
 
 export class OverlayWindow {
   readonly window: BrowserWindow
   readonly provider: ChatGPTView
   readonly shortcut: OverlayShortcut
+  readonly workspaces: WorkspaceStore
   tray: Tray | null = null
   trayMenu: Menu | null = null
   private store: WindowStore
@@ -25,8 +27,9 @@ export class OverlayWindow {
   private publishPending = false
   private timer: ReturnType<typeof setTimeout> | undefined
 
-  constructor(store: WindowStore, saved: SavedWindowState, error: string | null, fixtureOrigin?: string) {
+  constructor(store: WindowStore, saved: SavedWindowState, error: string | null, workspaces: WorkspaceStore, fixtureOrigin?: string) {
     this.store = store
+    this.workspaces = workspaces
     this.storageError = null
     this.loadWarning = error
     const bounds = fitWindowBounds(saved.bounds, this.workAreas())
@@ -77,6 +80,9 @@ export class OverlayWindow {
       if (!this.window.webContents.isDestroyed()) this.window.webContents.send('provider:state-changed', state)
     }, fixtureOrigin)
     this.registerIpc()
+    this.workspaces.onChanged = state => {
+      if (!this.window.webContents.isDestroyed()) this.window.webContents.send('workspaces:changed', state)
+    }
   }
 
   async load(): Promise<void> {
@@ -106,6 +112,7 @@ export class OverlayWindow {
   hide(): void {
     if (!this.tray || this.tray.isDestroyed()) throw new Error('Tray is unavailable; use minimize instead')
     void this.persist()
+    void this.workspaces.flush()
     this.window.hide()
   }
 
@@ -159,6 +166,7 @@ export class OverlayWindow {
   prepareToQuit(): void {
     this.closingForQuit = true
     this.shortcut.dispose()
+    this.workspaces.onChanged = undefined
     clearTimeout(this.timer)
     this.provider.dispose()
     screen.removeListener('display-removed', this.repairDisplay)
@@ -268,6 +276,19 @@ export class OverlayWindow {
     ipcMain.handle('window:quit', (event, ...args: unknown[]) => {
       trusted(event); noArguments(args); setImmediate(() => app.quit())
     })
+    const workspaceCommand = (channel: string, count: number, action: (...args: unknown[]) => unknown): void => {
+      ipcMain.handle(channel, (event, ...args: unknown[]) => {
+        trusted(event)
+        if (args.length !== count) throw new Error('Unexpected workspace arguments')
+        return action(...args)
+      })
+    }
+    workspaceCommand('workspaces:get', 0, () => this.workspaces.getState())
+    workspaceCommand('workspaces:create', 1, name => this.workspaces.create(name))
+    workspaceCommand('workspaces:select', 1, id => this.workspaces.select(id))
+    workspaceCommand('workspaces:update', 2, (id, edit) => this.workspaces.update(id, edit))
+    workspaceCommand('workspaces:delete', 2, (id, name) => this.workspaces.remove(id, name))
+    workspaceCommand('workspaces:save', 0, async () => { await this.workspaces.flush(); return this.workspaces.getState() })
     const providerCommand = (channel: string, action: () => unknown): void => {
       ipcMain.handle(channel, (event, ...args: unknown[]) => {
         trusted(event); noArguments(args); return action()

@@ -44,3 +44,28 @@ footer { padding: 12px 16px; }
 .shortcut-settings button { font-size: 12px; padding: 7px 10px; }
 .shortcut-settings p { margin: 8px 0 0; line-height: 1.5; }
 .shortcut-settings [role="alert"] { color: #ffcfaa; }
+.toolbar select { max-width: 180px; min-width: 90px; color: inherit; background: #1c2b35; border: 1px solid #465b68; border-radius: 6px; padding: 7px; font: inherit; font-size: 12px; }
+.workspace-selector-label { font-size: 12px; }
+.workspace-editor-slot { width: 350px; flex-shrink: 0; min-height: 0; overflow: auto; border-right: 1px solid #465b68; }
+.workspace-panel { padding: 16px; font-size: 12px; }
+.workspace-panel h2 { overflow-wrap: anywhere; }
+.workspace-panel h3 { margin: 18px 0 8px; font-size: 13px; }
+.workspace-panel fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.workspace-panel legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.workspace-panel label { display: block; margin: 12px 0 5px; }
+.workspace-panel input:not([type="checkbox"]), .workspace-panel textarea { width: 100%; min-width: 0; padding: 8px; border: 1px solid #465b68; border-radius: 6px; font: inherit; color: inherit; background: #1c2b35; }
+.workspace-panel textarea { resize: vertical; min-height: 70px; }
+.workspace-panel button { padding: 7px 9px; font-size: 12px; }
+.workspace-form-row { display: flex; gap: 6px; }
+.workspace-form-row button { flex-shrink: 0; }
+.workspace-panel .workspace-check { display: flex; align-items: flex-start; gap: 7px; line-height: 1.5; }
+.workspace-check input { accent-color: #9bdecc; }
+.workspace-hint { color: #adbdc7; font-size: 11px; line-height: 1.6; }
+.workspace-save-status { color: #9bdecc; }
+.workspace-error { color: #ffcfaa; }
+.workspace-create { border-top: 1px solid #465b68; margin-top: 18px; padding-top: 8px; }
+.workspace-delete { margin-top: 18px; }
+.workspace-confirm { margin-top: 16px; padding: 10px; border: 1px solid #aa7e5e; border-radius: 6px; line-height: 1.6; }
+.workspace-confirm button { margin: 0 5px 5px 0; }
+.workspace-storage-error { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 760px) { .workspace-editor-slot { width: 100%; border-right: 0; } .workspace-open .provider-viewport { display: none; } }
