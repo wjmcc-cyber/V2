@@ -3,7 +3,8 @@
   if (window.__contextOverlayHighlights) return
   window.__contextOverlayHighlights = true
   let enabled = false, timer, last = ''
-  const editable = node => !node ? false : node.nodeType === 1 ? !!node.closest('input,textarea,[contenteditable]:not([contenteditable="false"]),[role="textbox"]') : editable(node.parentElement)
+  const editSelector = 'input,textarea,[contenteditable]:not([contenteditable="false"]),[role="textbox"]'
+  const editable = node => !node ? false : node.nodeType === 1 ? !!node.closest(editSelector) : editable(node.parentElement)
   const update = () => { void chrome.runtime.sendMessage({ type: 'observe' }).then(state => { enabled = state.ok }).catch(() => { enabled = false }) }
   chrome.runtime.onMessage.addListener(message => { if (message?.type === 'site-mode') { enabled = message.enabled; clearTimeout(timer); last = '' } })
   window.addEventListener('focus', update)
@@ -21,6 +22,9 @@
       if (!selection || selection.isCollapsed || editable(selection.anchorNode) || editable(selection.focusNode)) return
       const text = selection.toString().trim()
       if (text.length < 3 || text.length > 8_000 || text === last) return
+      for (let index = 0; index < selection.rangeCount; index++) {
+        if (selection.getRangeAt(index).cloneContents().querySelector(editSelector)) return
+      }
       last = text
       void chrome.runtime.sendMessage({ type: 'selection', request: { id: crypto.randomUUID(), text } }).catch(() => {})
     }, 700)

@@ -22,9 +22,10 @@ test('Chrome helper identity is pinned, asks for site access only when enabled, 
 test('selection observer sends completed trusted page selections only, debounces, avoids drafts and stops when paused', async () => {
   const code = await readFile(new URL('../browser-extension/content.js', import.meta.url), 'utf8')
   const listeners = {}, messages = [], timers = new Map()
-  let listener, focused = true, selected = '', editable = false, nextTimer = 0
+  let listener, focused = true, selected = '', editable = false, editableInside = false, nextTimer = 0
   const element = { nodeType: 1, closest: () => editable ? {} : null }
-  const window = { getSelection: () => ({ toString: () => selected, isCollapsed: !selected, anchorNode: element, focusNode: element }), addEventListener: () => {} }
+  const window = { getSelection: () => ({ toString: () => selected, isCollapsed: !selected, anchorNode: element, focusNode: element,
+    rangeCount: 1, getRangeAt: () => ({ cloneContents: () => ({ querySelector: () => editableInside ? {} : null }) }) }), addEventListener: () => {} }
   const document = { addEventListener: (name, callback) => { listeners[name] = callback }, hasFocus: () => focused }
   const chrome = { runtime: { onMessage: { addListener: callback => { listener = callback } }, sendMessage: async message => { messages.push(message); return { ok: true } } } }
   runInNewContext(code, { window, document, chrome, crypto: { randomUUID },
@@ -43,6 +44,7 @@ test('selection observer sends completed trusted page selections only, debounces
   assert.equal(messages.filter(message => message.type === 'selection').length, 1)
   selected = ''; listeners.selectionchange()
   selected = 'A different question'; editable = true; fire(); flush()
+  editable = false; editableInside = true; fire(); flush(); editableInside = false
   editable = false; focused = false; fire(); flush()
   focused = true; listener({ type: 'site-mode', enabled: false }); fire(); flush()
   assert.equal(messages.filter(message => message.type === 'selection').length, 1)
