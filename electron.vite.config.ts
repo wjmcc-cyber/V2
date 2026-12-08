@@ -7,7 +7,8 @@ export default defineConfig({
     output: { entryFileNames: chunk => chunk.name === 'import-worker' ? 'import-worker.cjs' : '[name].js' }
   } } },
   preload: {
-    build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } } }
+    build: { rollupOptions: { input: { index: resolve('src/preload/index.ts'), cog: resolve('src/preload/cog.ts') },
+      output: { format: 'cjs', entryFileNames: '[name].cjs' } } }
   },
   renderer: {
     plugins: [{
@@ -18,7 +19,7 @@ export default defineConfig({
         return html.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
       }
     }],
-    build: { minify: true },
+    build: { minify: true, rollupOptions: { input: { index: resolve('src/renderer/index.html'), cog: resolve('src/renderer/cog.html') } } },
     server: { host: '127.0.0.1', port: 5173, strictPort: true }
   }
 })

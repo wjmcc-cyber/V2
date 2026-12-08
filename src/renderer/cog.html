@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ws://127.0.0.1:5173; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>Overlay settings control</title>
+  </head>
+  <body>
+    <button id="settings-cog" type="button" aria-label="Open settings" aria-expanded="false" title="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 3-.5 2.2-1.7 1L5.2 5.5 3 9.2l1.6 1.5v2L3 14.2l2.2 3.8 2.1-.7 1.7 1 .5 2.2h4.4l.5-2.2 1.7-1 2.1.7 2.2-3.8-1.6-1.5v-2L20.4 9l-2.2-3.7-2.1.7-1.7-1L14 3Z"/><circle cx="11.7" cy="11.7" r="3.2"/></svg>
+      <span id="attention" hidden></span>
+    </button>
+    <script type="module" src="/src/cog.ts"></script>
+  </body>
+</html>

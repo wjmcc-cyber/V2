@@ -10,6 +10,10 @@ export interface DesktopInfo {
   setOpacity(value: number): Promise<DesktopWindowState>
   setShortcut(value: string): Promise<DesktopWindowState>
   hideWindow(): Promise<void>
+  setSettingsOpen(open: boolean): Promise<void>
+  minimizeWindow(): Promise<void>
+  toggleMaximizeWindow(): Promise<void>
+  closeWindow(): Promise<void>
   quit(): Promise<void>
   getWorkspaces(): Promise<WorkspaceState>
   createWorkspace(name: string): Promise<WorkspaceState>
@@ -49,6 +53,8 @@ export interface ProviderState {
 }
 
 export interface DesktopWindowState {
+  settingsOpen: boolean
+  maximized: boolean
   shortcut: string
   activeShortcut: string | null
   shortcutError: string | null

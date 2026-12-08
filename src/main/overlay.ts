@@ -14,6 +14,7 @@ import { WorkspaceStore } from './workspace-store.ts'
 import { FileImports } from './file-imports.ts'
 import { workspaceId } from './workspace-policy.ts'
 import { ContextService } from './context-service.ts'
+import { SettingsCog } from './settings-cog.ts'
 
 export class OverlayWindow {
   readonly window: BrowserWindow
@@ -22,6 +23,8 @@ export class OverlayWindow {
   readonly workspaces: WorkspaceStore
   readonly imports: FileImports
   readonly context: ContextService
+  readonly cog: SettingsCog
+  private settingsOpen = false
   tray: Tray | null = null
   trayMenu: Menu | null = null
   private store: WindowStore
@@ -44,7 +47,7 @@ export class OverlayWindow {
     if (devUrl && new URL(devUrl).origin !== 'http://127.0.0.1:5173') throw new Error('Unexpected development URL')
     this.expectedUrl = devUrl || pathToFileURL(join(__dirname, '../renderer/index.html')).href
     this.window = new BrowserWindow({
-      title: 'Context Overlay', ...bounds,
+      title: 'Context Overlay', frame: false, ...bounds,
       minWidth: Math.min(MIN_WIDTH, bounds.width), minHeight: Math.min(MIN_HEIGHT, bounds.height),
       alwaysOnTop: saved.alwaysOnTop, resizable: true, minimizable: true, maximizable: true,
       backgroundColor: '#101820', show: false, icon: createTrayIcon(),
@@ -53,6 +56,7 @@ export class OverlayWindow {
         nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true
       }
     })
+    this.restoreNormalBounds(bounds)
     this.window.setMenu(null)
     this.window.setOpacity(saved.opacity)
     this.shortcut = new OverlayShortcut(globalShortcut, saved.shortcut, () => this.toggle())
@@ -85,16 +89,26 @@ export class OverlayWindow {
     screen.on('display-metrics-changed', this.repairDisplay)
     this.provider = new ChatGPTView(this.window, state => {
       if (!this.window.webContents.isDestroyed()) this.window.webContents.send('provider:state-changed', state)
+      this.updateCog()
     }, fixtureOrigin)
+    this.cog = new SettingsCog(this.window, devUrl)
+    this.provider.view.webContents.on('before-input-event', (event, input) => {
+      if (this.settingsOpen && input.type === 'keyDown' && input.key === 'Escape') {
+        event.preventDefault()
+        this.setSettingsOpen(false)
+      }
+    })
     this.registerIpc()
     this.workspaces.onChanged = state => {
       if (!this.window.webContents.isDestroyed()) this.window.webContents.send('workspaces:changed', state)
+      this.updateCog()
     }
   }
 
   async load(): Promise<void> {
     const shown = new Promise<void>(resolve => this.window.once('ready-to-show', () => resolve()))
     await this.window.loadURL(this.expectedUrl)
+    await this.cog.load()
     await shown
     await this.persist()
     this.provider.start()
@@ -102,6 +116,7 @@ export class OverlayWindow {
 
   getState(): DesktopWindowState {
     return {
+      settingsOpen: this.settingsOpen, maximized: this.window.isMaximized(),
       alwaysOnTop: this.window.isAlwaysOnTop(), visible: this.window.isVisible(),
       opacity: this.window.getOpacity(),
       shortcut: this.shortcut.preferred, activeShortcut: this.shortcut.active, shortcutError: this.shortcut.error,
@@ -115,6 +130,20 @@ export class OverlayWindow {
     this.window.show()
     this.window.focus()
   }
+
+  setSettingsOpen(value: unknown): void {
+    this.settingsOpen = requireBoolean(value)
+    this.publish()
+  }
+
+  private cogState(): { open: boolean; attention: boolean } {
+    const provider = this.provider?.getState()
+    const workspace = this.workspaces.getState()
+    return { open: this.settingsOpen, attention: Boolean(provider?.status === 'failed' || provider?.signInWarning ||
+      provider?.pendingExternalHost || workspace.error || this.storageError || this.loadWarning || this.shortcut.error) }
+  }
+
+  private updateCog(): void { this.cog?.update(this.cogState()) }
 
   hide(): void {
     if (!this.tray || this.tray.isDestroyed()) throw new Error('Tray is unavailable; use minimize instead')
@@ -176,6 +205,7 @@ export class OverlayWindow {
     this.context.dispose()
     this.workspaces.onChanged = undefined
     clearTimeout(this.timer)
+    this.cog.dispose()
     this.provider.dispose()
     screen.removeListener('display-removed', this.repairDisplay)
     screen.removeListener('display-added', this.repairDisplay)
@@ -189,6 +219,19 @@ export class OverlayWindow {
     return [primary.workArea, ...screen.getAllDisplays().filter(display => display.id !== primary.id).map(display => display.workArea)]
   }
 
+  private restoreNormalBounds(bounds: Bounds): void {
+    // Windows' invisible resize border can inflate a frameless constructor size.
+    // Correct the hidden normal window before maximizing so restarts do not grow it.
+    const requested = { ...bounds }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const actual = this.window.getBounds()
+      if ((Object.keys(bounds) as (keyof Bounds)[]).every(key => actual[key] === bounds[key])) break
+      requested.width = Math.max(1, requested.width + bounds.width - actual.width)
+      requested.height = Math.max(1, requested.height + bounds.height - actual.height)
+      this.window.setBounds(requested)
+    }
+  }
+
   private repairDisplay = (): void => {
     if (this.window.isDestroyed()) return
     const normal = this.window.getNormalBounds()
@@ -197,7 +240,7 @@ export class OverlayWindow {
     if ((Object.keys(fitted) as (keyof Bounds)[]).some(key => normal[key] !== fitted[key])) {
       const maximized = this.window.isMaximized()
       if (maximized) this.window.unmaximize()
-      this.window.setBounds(fitted)
+      this.restoreNormalBounds(fitted)
       if (maximized) this.window.maximize()
       this.scheduleSave()
     }
@@ -239,6 +282,7 @@ export class OverlayWindow {
   private publish(): void {
     if (this.window.isDestroyed()) return
     this.updateTray()
+    this.updateCog()
     if (!this.window.webContents.isDestroyed()) this.window.webContents.send('window:state-changed', this.getState())
   }
 
@@ -260,6 +304,24 @@ export class OverlayWindow {
         event.senderFrame?.url || '', this.expectedUrl)) throw new Error('Untrusted IPC sender')
     }
     const noArguments = (args: unknown[]): void => { if (args.length) throw new Error('Unexpected arguments') }
+    ipcMain.handle('settings-cog:get', (event, ...args: unknown[]) => {
+      this.cog.trusted(event); noArguments(args); return this.cogState()
+    })
+    ipcMain.handle('settings-cog:toggle', (event, ...args: unknown[]) => {
+      this.cog.trusted(event); noArguments(args); this.setSettingsOpen(!this.settingsOpen)
+    })
+    ipcMain.handle('window:settings', (event, ...args: unknown[]) => {
+      trusted(event)
+      if (args.length !== 1) throw new Error('Expected one boolean')
+      this.setSettingsOpen(args[0])
+    })
+    for (const [channel, action] of [
+      ['window:minimize', () => this.window.minimize()],
+      ['window:maximize', () => { if (this.window.isMaximized()) this.window.unmaximize(); else this.window.maximize(); this.publish() }],
+      ['window:close', () => this.window.close()]
+    ] as const) {
+      ipcMain.handle(channel, (event, ...args: unknown[]) => { trusted(event); noArguments(args); action() })
+    }
     ipcMain.handle('window:get-state', (event, ...args: unknown[]) => {
       trusted(event); noArguments(args); return this.getState()
     })

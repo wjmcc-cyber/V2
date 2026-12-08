@@ -23,17 +23,15 @@ async function checkProviderGeometry(overlay: OverlayWindow): Promise<void> {
   // Opening/closing settings changes DOM layout before ResizeObserver's IPC arrives.
   // Wait for the native child to match that layout, rather than reading old bounds.
   await until(async () => {
-    if (!overlay.provider.view.getVisible()) return false
     const slot = await overlay.window.webContents.executeJavaScript(`(() => {
     const slot = document.querySelector('.provider-viewport').getBoundingClientRect();
-    const toolbar = document.querySelector('.toolbar').getBoundingClientRect();
-    const footer = document.querySelector('footer').getBoundingClientRect();
-    return { left: slot.left, top: slot.top, width: slot.width, height: slot.height, toolbarBottom: toolbar.bottom, footerTop: footer.top };
+    return { left: slot.left, top: slot.top, width: slot.width, height: slot.height };
   })()`)
+    if (!slot.width || !slot.height) return !overlay.provider.view.getVisible()
+    if (!overlay.provider.view.getVisible()) return false
     const native = overlay.provider.view.getBounds()
     return native.x === Math.round(slot.left) && native.y === Math.round(slot.top) &&
-      Math.abs(native.width - slot.width) <= 1 && Math.abs(native.height - slot.height) <= 1 &&
-      native.y >= slot.toolbarBottom && native.y + native.height <= Math.round(slot.footerTop) + 1
+      Math.abs(native.width - slot.width) <= 1 && Math.abs(native.height - slot.height) <= 1
   }, 'native browser matches current layout')
 }
 
@@ -83,7 +81,7 @@ async function checkShortcut(overlay: OverlayWindow): Promise<void> {
   overlay.toggle()
   await until(() => window.isVisible() && window.isFocused(), 'shortcut shows and focuses overlay')
   window.minimize()
-  await until(() => window.isMinimized())
+  await until(() => window.isMinimized(), 'native window minimizes')
   overlay.toggle()
   await until(() => !window.isMinimized() && window.isVisible(), 'shortcut restores minimized overlay')
   assert.equal(remote.id, originalId)
@@ -167,7 +165,7 @@ async function checkWorkspaces(overlay: OverlayWindow): Promise<void> {
   const bounds = window.getBounds()
   window.setSize(480, 600)
   await until(() => !overlay.provider.view.getVisible(), 'narrow editor keeps native browser out of the way')
-  await until(async () => await execute("Math.abs(document.querySelector('.workspace-editor-slot').getBoundingClientRect().width - document.querySelector('main').getBoundingClientRect().width) <= 1") === true, 'narrow editor spans the available width including its scrollbar')
+  await until(async () => await execute("Math.abs(document.querySelector('.workspace-editor-slot').getBoundingClientRect().width - document.querySelector('.settings-panel').clientWidth) <= 1") === true, 'narrow editor spans the available width including its scrollbar')
   await execute("document.querySelector('button[aria-controls=\"workspace-editor\"]').click()")
   await checkProviderGeometry(overlay)
   window.setBounds(bounds)
@@ -238,7 +236,7 @@ async function checkImports(overlay: OverlayWindow): Promise<void> {
   assert.equal(await readFile(join(sources, 'local.txt'), 'utf8'), 'Synthetic imported text', 'Original remains untouched')
   assert.equal(await execute(`window.contextOverlay.importDroppedFiles('${id}', [new File(['fake'], 'fake.txt')]).then(() => false, () => true)`), true, 'In-memory File cannot claim a disk path')
   await execute("document.querySelector('.workspace-files').scrollIntoView({ block: 'start' })")
-  await until(async () => await execute("document.querySelector('.workspace-editor-slot').scrollTop > 0") === true, 'file controls scrolled into view')
+  await until(async () => await execute("document.querySelector('.settings-panel').scrollTop > 0") === true, 'file controls scrolled into view')
   await new Promise(resolve => setTimeout(resolve, 100)) // Let the compositor paint the synthetic evidence frame.
   await mkdir(join(app.getAppPath(), '.runtime'), { recursive: true })
   await writeFile(join(app.getAppPath(), '.runtime', 'imports-desktop.png'), (await local.capturePage()).toPNG())
@@ -375,7 +373,7 @@ async function checkProvider(overlay: OverlayWindow, phase: string): Promise<voi
 export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Promise<boolean> {
   const window = overlay.window
   const execute = (code: string): Promise<unknown> => window.webContents.executeJavaScript(code)
-  await until(async () => await execute("document.querySelector('h1')?.textContent?.endsWith('Context Overlay')") === true, 'local app rendered')
+  await until(async () => await execute("document.querySelector('h1')?.textContent?.endsWith('Settings')") === true, 'local app rendered')
   assert.equal(await execute('typeof require'), 'undefined')
   assert.equal(await execute('typeof process'), 'undefined')
   assert.equal(await execute('window.contextOverlay.appName'), 'Context Overlay')
@@ -408,6 +406,30 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     return false
   }
   await checkProvider(overlay, phase)
+  assert.equal(overlay.getState().settingsOpen, false)
+  assert.equal(await execute("document.querySelector('footer') === null && document.querySelector('header') === null"), true)
+  const initialProvider = overlay.provider.view.webContents.id
+  const [clientWidth, clientHeight] = window.getContentSize()
+  assert.deepEqual(overlay.provider.view.getBounds(), { x: 0, y: 0, width: clientWidth, height: clientHeight })
+  assert.equal(await overlay.cog.view.webContents.executeJavaScript('typeof window.contextOverlay'), 'undefined')
+  assert.equal(await execute('typeof window.settingsCog'), 'undefined')
+  await overlay.cog.view.webContents.executeJavaScript("document.querySelector('button').click()")
+  await until(() => overlay.getState().settingsOpen, 'cog opens settings')
+  await checkProviderGeometry(overlay)
+  if (phase === 'imports') {
+    const beforeCompact = window.getBounds()
+    window.setSize(480, 400)
+    await checkProviderGeometry(overlay)
+    await execute('window.contextOverlay.setSettingsOpen(false)')
+    await checkProviderGeometry(overlay)
+    assert.equal(overlay.provider.view.webContents.id, initialProvider, 'Closing settings preserves the chat view')
+    await execute('window.contextOverlay.setSettingsOpen(true)')
+    await checkProviderGeometry(overlay)
+    assert.equal(await execute("window.contextOverlay.setSettingsOpen('yes').then(() => false, () => true)"), true)
+    window.setBounds(beforeCompact)
+    await checkProviderGeometry(overlay)
+    console.log('Compact settings check passed: full chat, isolated cog, narrow menu and preserved browser.')
+  }
 
   if (phase === 'imports') {
     await checkImports(overlay)
@@ -458,33 +480,34 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     const originalProvider = overlay.provider.view.webContents.id
     await overlay.provider.view.webContents.executeJavaScript("window.__remoteSmokeMarker = 'page-preserved'")
     await execute("window.__smokeMarker = 'conversation-preserved'; window.contextOverlay.hideWindow()")
-    await until(() => !window.isVisible())
+    await until(() => !window.isVisible(), 'native window hides')
     await until(() => overlay.trayMenu?.getMenuItemById('toggle')?.label === 'Show overlay', 'tray reflects hidden window')
     assert.equal(overlay.trayMenu?.getMenuItemById('toggle')?.label, 'Show overlay')
     clickTray(overlay, 'toggle')
-    await until(() => window.isVisible())
+    await until(() => window.isVisible(), 'native window shows')
     assert.ok(Math.abs(window.getOpacity() - 0.5) < 0.005, 'Opacity survives hide and show')
     assert.equal(window.webContents.id, originalContents)
     assert.equal(await execute('window.__smokeMarker'), 'conversation-preserved')
     assert.equal(overlay.provider.view.webContents.id, originalProvider)
     assert.equal(await overlay.provider.view.webContents.executeJavaScript('window.__remoteSmokeMarker'), 'page-preserved')
 
-    window.close()
+    await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Close window').click()")
     assert.equal(window.isDestroyed(), false, 'Close preserves native window')
-    await until(() => !window.isVisible())
+    await until(() => !window.isVisible(), 'native window hides')
     await until(() => overlay.trayMenu?.getMenuItemById('toggle')?.label === 'Show overlay', 'tray reflects close-to-tray')
     clickTray(overlay, 'toggle')
     await until(() => window.isVisible(), 'tray restores closed window')
-    window.minimize()
-    await until(() => window.isMinimized())
+    await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Minimize').click()")
+    await until(() => window.isMinimized(), 'settings minimize button')
     overlay.show()
-    await until(() => !window.isMinimized() && window.isVisible())
+    await until(() => !window.isMinimized() && window.isVisible(), 'native window restores')
 
     const bounds = fitWindowBounds({ x: area.x + 40, y: area.y + 30, width: 740, height: 560 }, [area])
     window.setBounds(bounds)
-    await until(() => JSON.stringify(window.getNormalBounds()) === JSON.stringify(bounds))
-    window.maximize()
-    await until(() => window.isMaximized())
+    // Windows rounds frameless sizes to physical pixels at fractional display scaling.
+    await until(() => Object.entries(bounds).every(([key, value]) => Math.abs(window.getNormalBounds()[key as keyof typeof bounds] - value) <= 1), 'requested normal bounds within one display pixel')
+    await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Maximize').click()")
+    await until(() => window.isMaximized(), 'settings maximize button')
     await checkProviderGeometry(overlay)
     await overlay.persist()
     assert.equal(overlay.getState().storageError, null)
@@ -492,8 +515,8 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     console.log('Desktop write check passed: native pin, validated IPC, tray hide/show, close-to-tray, minimize/restore, maximize and saved bounds.')
   } else if (phase === 'restore') {
     const expected = JSON.parse(await readFile(expectedPath, 'utf8'))
-    await until(() => window.isMaximized())
-    assert.deepEqual(window.getNormalBounds(), expected, 'Bounds survive a new process')
+    await until(() => window.isMaximized(), 'native window maximizes')
+    assert.ok(Object.entries(window.getNormalBounds()).every(([key, value]) => Math.abs(value - expected[key]) <= 1), 'Bounds survive a new process within display rounding')
     assert.equal(window.isAlwaysOnTop(), true, 'Always on top survives a new process')
     assert.ok(Math.abs(window.getOpacity() - 0.5) < 0.005, 'Opacity survives a new process')
     await until(async () => await execute("document.querySelector('output').textContent") === '50%', 'restarted opacity display')

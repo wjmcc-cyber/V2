@@ -1,0 +1,6 @@
+html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+button { position: relative; display: grid; place-items: center; width: 40px; height: 40px; padding: 8px; border: 1px solid #ffffff30; border-radius: 12px; color: white; background: #14191fe8; cursor: pointer; }
+button:hover, button[aria-expanded="true"] { background: #34414fee; }
+button:focus-visible { outline: 2px solid white; outline-offset: -3px; }
+svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+#attention { position: absolute; right: 4px; top: 4px; width: 7px; height: 7px; border-radius: 50%; background: #ffc48f; }

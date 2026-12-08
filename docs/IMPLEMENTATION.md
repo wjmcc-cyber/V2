@@ -32,3 +32,7 @@
 - Preserve provider conversations and unrelated workspace data.
 - Keep runtime data, imports, profiles, secrets, logs and generated installers out of Git.
 - Keep main stable; work on feature/windows-overlay. A published scaffold is not a completed app.
+
+## Compact window revision
+
+The window opens with ChatGPT filling its client area, without the native title bar, app heading, persistent toolbar or footer. A white cog opens a scrollable Settings panel containing the existing controls and explicit window actions. At narrow sizes settings temporarily replace the chat; closing settings restores its native view without reloading. Drag the Settings heading to move the window. The cog is a separate sandboxed local native view whose bridge exposes only settings state/toggling.
