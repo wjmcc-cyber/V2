@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { AllowedApp, WindowsAssistPreferences, WindowsAssistState } from '../../shared/windows-assist'
+import { allowAppAndEnable } from '../../shared/windows-assist'
 
 export function WindowsReadingPanel({ state }: { state: WindowsAssistState | undefined }): React.JSX.Element {
   const [apps, setApps] = useState<AllowedApp[]>([])
@@ -19,9 +20,17 @@ export function WindowsReadingPanel({ state }: { state: WindowsAssistState | und
     catch { setError('The app list could not load. Open the app you want to allow, then refresh.') }
     finally { setBusy(false) }
   }
+  const browse = async (): Promise<void> => {
+    setBusy(true); setError(null)
+    try { await window.contextOverlay.allowWindowsAppFile() }
+    catch { setError('Choose the installed app’s .exe or a shortcut pointing directly to it. The app was not launched.') }
+    finally { setBusy(false) }
+  }
   return <section className="capture-settings" aria-label="Windows app reading">
     <h2>Read chosen Windows apps</h2>
     <p>Allow apps once, then highlight text in them. ChatGPT answers automatically without an overlay click. Selected text is sent to your current chat; existing drafts are preserved.</p>
+    <button id="windows-app-browse" type="button" disabled={busy || !state} onClick={() => { void browse() }}>Choose installed app…</button>
+    <p>The app can be closed. Choose its .exe or a desktop/Start menu shortcut. Adding an app enables automatic selections and OCR, and remembers permission for when you open it. Context Overlay must be running.</p>
     <button type="button" disabled={busy} onClick={() => { void refresh() }}>Refresh open apps</button>
     <label htmlFor="windows-app-choice">App to allow</label>
     <select id="windows-app-choice" value={selected} disabled={busy || !apps.length} onChange={event => setSelected(event.currentTarget.value)}>
@@ -29,7 +38,7 @@ export function WindowsReadingPanel({ state }: { state: WindowsAssistState | und
       {apps.map(app => <option key={app.path} value={app.path}>{app.name}</option>)}
     </select>
     <button type="button" disabled={busy || !state || !selected || state.apps.some(app => app.path.toLowerCase() === selected.toLowerCase())}
-      onClick={() => { const app = apps.find(app => app.path === selected); if (app && state) void change({ apps: [...state.apps, app] }) }}>Allow this app</button>
+      onClick={() => { const app = apps.find(app => app.path === selected); if (app && state) void change(allowAppAndEnable(state, app)) }}>Allow this app</button>
     {state?.apps.map(app => <p key={app.path} title={app.path}>
       {app.name} <button type="button" disabled={busy} aria-label={`Remove ${app.name} permission`}
         onClick={() => { void change({ apps: state.apps.filter(item => item.path !== app.path) }) }}>Remove</button>

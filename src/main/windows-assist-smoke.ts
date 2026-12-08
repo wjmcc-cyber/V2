@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
 import type { OverlayWindow } from './overlay.ts'
+import { dialog, shell } from 'electron'
 
 async function until(check: () => Promise<boolean> | boolean, label: string): Promise<void> {
   const deadline = Date.now() + 20_000
@@ -26,12 +27,37 @@ export async function checkWindowsReading(overlay: OverlayWindow): Promise<void>
   const options = { enabled: true, ocr: true, apps: [{ name: 'Synthetic Windows fixture', path: fixture }] }
   const local = overlay.window.webContents
   assert.equal(await local.executeJavaScript("window.contextOverlay.setWindowsAssist('true').then(()=>false,()=>true)"), true)
-  await local.executeJavaScript(`window.contextOverlay.setWindowsAssist(${JSON.stringify({ ...options, enabled: false })})`)
   overlay.setSettingsOpen(true)
-  await until(async () => await local.executeJavaScript("document.querySelector('#windows-reading-enabled')?.disabled") === false, 'permission enables Windows checkbox')
-  await local.executeJavaScript("document.querySelector('#windows-reading-enabled').click()")
+  const previous = dialog.showOpenDialog
+  try {
+    dialog.showOpenDialog = (async () => ({ canceled: true, filePaths: [] })) as typeof dialog.showOpenDialog
+    assert.equal(await local.executeJavaScript('window.contextOverlay.allowWindowsAppFile()'), false)
+    assert.equal(overlay.windowsAssist.saved().apps.length, 0, 'cancel does not grant access or enable modes')
+    const shortcut = join(dirname(fixture), 'closed-app.lnk')
+    assert.equal(shell.writeShortcutLink(shortcut, { target: fixture }), true)
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [shortcut] })) as typeof dialog.showOpenDialog
+    await local.executeJavaScript("document.querySelector('#windows-app-browse').click()")
+    await until(() => overlay.windowsAssist.state().enabled, 'closed-app picker automatically enables reading')
+    assert.equal(overlay.windowsAssist.saved().ocr, true)
+    assert.equal(overlay.windowsAssist.saved().apps[0].path.toLowerCase(), fixture.toLowerCase(), 'shortcut grants its executable without launching it')
+    await until(async () => await local.executeJavaScript("document.querySelector('#windows-app-browse').disabled") === false, 'file picker operation completes')
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [fixture] })) as typeof dialog.showOpenDialog
+    assert.equal(await local.executeJavaScript('window.contextOverlay.allowWindowsAppFile()'), true)
+    assert.equal(overlay.windowsAssist.saved().apps.length, 1, 'choosing same executable does not duplicate permission')
+    const persisted = JSON.parse(await readFile(join(dirname(fixture), 'window.json'), 'utf8'))
+    assert.equal(persisted.windowsAssist.enabled, true)
+    assert.equal(persisted.windowsAssist.ocr, true)
+  } finally { dialog.showOpenDialog = previous }
   await until(() => overlay.windowsAssist.state().running, 'native helper ready')
+  if (process.argv.includes('--smoke-windows-setup-only')) {
+    assert.equal(overlay.windowsAssist.state().ocrShortcut, 'Ctrl+Alt+Shift+F11')
+    assert.equal(overlay.windowsAssist.state().activeApp, null, 'closed app has not been launched by granting permission')
+    overlay.windowsAssist.stop()
+    console.log('Closed-app setup passed: real settings button/IPC, executable and shortcut picker callbacks, cancellation, duplicate protection, both modes enabled, saved permission, helper readiness and test shortcut registration. Target app remained closed.')
+    return
+  }
   overlay.window.show(); overlay.window.focus()
+  await until(() => overlay.window.isFocused(), 'test parent has foreground focus before launching fixture')
   const child = spawn(fixture, [dirname(fixture)], { stdio: 'ignore' })
   const count = (): Promise<number> => remote.executeJavaScript('window.__windowsQuestions.length')
   try {
@@ -48,7 +74,7 @@ export async function checkWindowsReading(overlay: OverlayWindow): Promise<void>
     await until(async () => await count() === 2, 'second native selection submits')
     await writeFile(join(dirname(fixture), 'fixture-command.txt'), 'clear')
     await new Promise(resolve => setTimeout(resolve, 400))
-    assert.equal(overlay.windowsAssist.state().ocrShortcut, 'Ctrl+Alt+O')
+    assert.equal(overlay.windowsAssist.state().ocrShortcut, 'Ctrl+Alt+Shift+F11', 'test shortcut does not collide with a running personal overlay')
     await overlay.windowsAssist.readScreen()
     assert.equal(await count(), 3, overlay.windowsAssist.state().error || 'real local Windows OCR automatically submits')
     const question = String(await remote.executeJavaScript('window.__windowsQuestions[2]'))

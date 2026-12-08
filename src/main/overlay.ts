@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, screen, shell, Tray } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
-import { join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { fitWindowBounds, MIN_HEIGHT, MIN_WIDTH, normalizeOpacity } from './window-state.ts'
 import type { Bounds, SavedWindowState } from './window-state.ts'
@@ -106,7 +106,7 @@ export class OverlayWindow {
       await this.askAutomatically(prompt, stillEnabled)
     }, () => this.queuePublish(), () => this.provider.highlightStatus())
     this.windowsAssist = new WindowsAssist(app.isPackaged ? join(process.resourcesPath, 'windows-helper') : join(app.getAppPath(), 'windows-helper'),
-      saved.windowsAssist, globalShortcut, (prompt, active) => this.askAutomatically(prompt, active), () => this.queuePublish())
+      saved.windowsAssist, globalShortcut, (prompt, active) => this.askAutomatically(prompt, active), () => this.queuePublish(), fixtureOrigin ? 'Ctrl+Alt+Shift+F11' : undefined)
     this.cog = new SettingsCog(this.window, devUrl)
     this.provider.view.webContents.on('before-input-event', (event, input) => {
       if (this.settingsOpen && input.type === 'keyDown' && input.key === 'Escape') {
@@ -356,6 +356,20 @@ export class OverlayWindow {
     }
     const noArguments = (args: unknown[]): void => { if (args.length) throw new Error('Unexpected arguments') }
     ipcMain.handle('windows-reading:list-apps', (event, ...args: unknown[]) => { trusted(event); noArguments(args); return this.windowsAssist.listApps() })
+    ipcMain.handle('windows-reading:pick-app', async (event, ...args: unknown[]) => {
+      trusted(event); noArguments(args)
+      const result = await dialog.showOpenDialog(this.window, {
+        title: 'Allow an installed app and enable automatic selections and OCR',
+        buttonLabel: 'Allow app', properties: ['openFile'],
+        filters: [{ name: 'Windows app or shortcut', extensions: ['exe', 'lnk'] }]
+      })
+      if (result.canceled || result.filePaths.length !== 1) return false
+      let path = result.filePaths[0]
+      if (extname(path).toLowerCase() === '.lnk') path = shell.readShortcutLink(path).target
+      try { await this.windowsAssist.allowApp({ name: basename(path), path }) }
+      finally { await this.persist() }
+      return true
+    })
     ipcMain.handle('windows-reading:set', async (event, ...args: unknown[]) => {
       trusted(event)
       if (args.length !== 1) throw new Error('Expected Windows reading preferences')

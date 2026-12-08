@@ -27,4 +27,5 @@ jobs:
       - run: npm test
       - run: powershell.exe -NoProfile -NonInteractive -STA -File windows-helper/Read-Windows.ps1 -Mode selftest
       - run: npm run build
+      - run: npm run test:windows-setup
       - run: npm run test:smoke

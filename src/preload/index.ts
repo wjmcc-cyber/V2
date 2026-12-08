@@ -11,6 +11,7 @@ const desktopInfo: DesktopInfo = Object.freeze({
   setCaptureProtection: (value: boolean) => ipcRenderer.invoke('window:set-capture-protection', value),
   setHighlightAssist: (value: boolean) => ipcRenderer.invoke('window:set-highlight-assist', value),
   listWindowsApps: () => ipcRenderer.invoke('windows-reading:list-apps'),
+  allowWindowsAppFile: () => ipcRenderer.invoke('windows-reading:pick-app'),
   setWindowsAssist: (value: WindowsAssistPreferences) => ipcRenderer.invoke('windows-reading:set', value),
   setShortcut: (value: string) => ipcRenderer.invoke('window:set-shortcut', value),
   hideWindow: () => ipcRenderer.invoke('window:hide'),

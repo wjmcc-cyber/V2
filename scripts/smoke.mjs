@@ -14,7 +14,8 @@ const electron = require('electron')
 const live = process.argv.includes('--live')
 const capture = process.argv.includes('--capture')
 const highlights = process.argv.includes('--highlights-only')
-const windowsReading = process.argv.includes('--windows-reading')
+const windowsSetupOnly = process.argv.includes('--windows-setup-only')
+const windowsReading = process.argv.includes('--windows-reading') || windowsSetupOnly
 const directory = await mkdtemp(join(tmpdir(), 'context-overlay-smoke-'))
 const server = createServer((request, response) => {
   if (request.url === '/blocked') {
@@ -36,7 +37,7 @@ const fixtureOrigin = `http://127.0.0.1:${server.address().port}`
 async function run(phase) {
   await new Promise((resolve, reject) => {
     const providerArguments = live ? [] : [`--smoke-provider-origin=${fixtureOrigin}`]
-    const child = spawn(electron, ['.', `--smoke-test=${phase}`, `--smoke-user-data=${directory}`, `--smoke-windows-fixture=${join(directory, 'windows-reader-fixture.exe')}`, ...providerArguments], {
+    const child = spawn(electron, ['.', `--smoke-test=${phase}`, `--smoke-user-data=${directory}`, `--smoke-windows-fixture=${join(directory, 'windows-reader-fixture.exe')}`, ...(windowsSetupOnly ? ['--smoke-windows-setup-only'] : []), ...providerArguments], {
       stdio: 'inherit', env: { ...process.env, ELECTRON_RENDERER_URL: '' }
     })
     const timer = setTimeout(() => {

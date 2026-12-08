@@ -21,6 +21,7 @@
     "test:smoke": "node scripts/smoke.mjs",
     "test:highlights": "node scripts/smoke.mjs --highlights-only",
     "test:windows-reading": "node scripts/smoke.mjs --windows-reading",
+    "test:windows-setup": "node scripts/smoke.mjs --windows-setup-only",
     "probe:chatgpt": "node scripts/smoke.mjs --live",
     "probe:capture": "node scripts/smoke.mjs --capture"
   },

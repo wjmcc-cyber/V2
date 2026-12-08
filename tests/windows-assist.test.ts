@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { allowedApp, DEFAULT_WINDOWS_ASSIST, windowsAssistPreferences } from '../src/shared/windows-assist.ts'
+import { allowedApp, allowAppAndEnable, DEFAULT_WINDOWS_ASSIST, windowsAssistPreferences } from '../src/shared/windows-assist.ts'
 import { parseWindowState } from '../src/main/window-state.ts'
 import { WindowsAssist } from '../src/main/windows-assist.ts'
 import { mkdtemp, writeFile } from 'node:fs/promises'
@@ -34,6 +34,18 @@ test('paused Windows reading allows stale app permissions to be removed and cann
   assert.equal(registrations, 0)
   assert.equal(questions, 0)
   manager.stop()
+})
+
+test('allowing a closed app arms both modes, keeps existing permissions and deduplicates executable paths', () => {
+  const app = { name: 'Example.exe', path: 'C:\\Installed\\Example.exe' }
+  const previous = { enabled: false, ocr: false, apps: [{ name: 'Other.exe', path: 'C:\\Installed\\Other.exe' }] }
+  const armed = allowAppAndEnable(previous, app)
+  assert.equal(armed.enabled, true)
+  assert.equal(armed.ocr, true)
+  assert.equal(armed.apps.length, 2)
+  assert.equal(allowedApp(app.path, armed), true)
+  assert.equal(allowAppAndEnable(armed, { ...app, path: app.path.toUpperCase() }).apps.length, 2)
+  assert.deepEqual(previous, { enabled: false, ocr: false, apps: [{ name: 'Other.exe', path: 'C:\\Installed\\Other.exe' }] })
 })
 
 test('turning Windows reading off during app validation prevents late helper and shortcut startup', async () => {

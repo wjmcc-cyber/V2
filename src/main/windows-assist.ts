@@ -3,7 +3,7 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { allowedApp, DEFAULT_WINDOWS_ASSIST, windowsAssistPreferences } from '../shared/windows-assist.ts'
+import { allowedApp, allowAppAndEnable, DEFAULT_WINDOWS_ASSIST, windowsAssistPreferences } from '../shared/windows-assist.ts'
 import type { AllowedApp, WindowsAssistPreferences, WindowsAssistState } from '../shared/windows-assist.ts'
 import { highlightPrompt, highlightRequest } from '../shared/selection.ts'
 
@@ -36,17 +36,23 @@ export class WindowsAssist {
   private shortcuts: Shortcuts
   private ask: (prompt: string, active: () => boolean) => Promise<void>
   private changed: () => void
+  private ocrKey: string
 
   constructor(helperDirectory: string, saved: WindowsAssistPreferences | undefined, shortcuts: Shortcuts,
-    ask: (prompt: string, active: () => boolean) => Promise<void>, changed: () => void) {
+    ask: (prompt: string, active: () => boolean) => Promise<void>, changed: () => void, ocrKey = OCR_SHORTCUT) {
     this.helper = join(helperDirectory, 'Read-Windows.ps1')
     this.executable = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
     this.preferences = windowsAssistPreferences(saved || DEFAULT_WINDOWS_ASSIST)
     this.shortcuts = shortcuts; this.ask = ask; this.changed = changed
+    this.ocrKey = ocrKey
   }
 
-  state(): WindowsAssistState { return { ...this.saved(), running: this.running, activeApp: this.preferences.apps.find(app => app.path.toLowerCase() === this.foreground?.path.toLowerCase())?.name || null, ocrShortcut: this.registered ? OCR_SHORTCUT : null, status: this.status, error: this.error } }
+  state(): WindowsAssistState { return { ...this.saved(), running: this.running, activeApp: this.preferences.apps.find(app => app.path.toLowerCase() === this.foreground?.path.toLowerCase())?.name || null, ocrShortcut: this.registered ? this.ocrKey : null, status: this.status, error: this.error } }
   saved(): WindowsAssistPreferences { return windowsAssistPreferences(this.preferences) }
+
+  async allowApp(app: AllowedApp): Promise<void> {
+    await this.configure(allowAppAndEnable(this.preferences, app))
+  }
 
   private launch(mode: string): ChildProcessWithoutNullStreams {
     return spawn(this.executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-File', this.helper, '-Mode', mode],
@@ -103,8 +109,8 @@ export class WindowsAssist {
     if (process.platform !== 'win32' || !next.apps.length) { this.preferences.enabled = false; this.status = 'Choose at least one Windows app first.'; this.changed(); return }
     this.status = 'Starting Windows selection reader…'
     if (next.ocr) {
-      this.registered = this.shortcuts.register(OCR_SHORTCUT, () => { void this.readScreen() })
-      if (!this.registered) this.error = 'Ctrl+Alt+O is already in use. OCR is unavailable; text selections can still work.'
+      this.registered = this.shortcuts.register(this.ocrKey, () => { void this.readScreen() })
+      if (!this.registered) this.error = `${this.ocrKey} is already in use. OCR is unavailable; text selections can still work.`
     }
     const child = this.child = this.launch('watch')
     child.stderr.resume(); child.stdin.on('error', () => {})
@@ -181,7 +187,7 @@ export class WindowsAssist {
     clearInterval(this.watchdog)
     this.child?.stdin.end(); this.child?.kill(); this.child = undefined
     this.ocrChild?.kill(); this.ocrChild = undefined
-    if (this.registered) this.shortcuts.unregister(OCR_SHORTCUT)
+    if (this.registered) this.shortcuts.unregister(this.ocrKey)
     this.registered = false
   }
 }

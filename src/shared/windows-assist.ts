@@ -33,3 +33,10 @@ export function windowsAssistPreferences(value: unknown): WindowsAssistPreferenc
 export function allowedApp(path: unknown, preferences: WindowsAssistPreferences): boolean {
   return typeof path === 'string' && preferences.enabled && preferences.apps.some(app => app.path.toLowerCase() === path.toLowerCase())
 }
+
+export function allowAppAndEnable(preferences: WindowsAssistPreferences, app: AllowedApp): WindowsAssistPreferences {
+  const saved = windowsAssistPreferences({ enabled: preferences.enabled, ocr: preferences.ocr, apps: preferences.apps })
+  const entry = windowsAssistPreferences({ enabled: false, ocr: false, apps: [app] }).apps[0]
+  const apps = saved.apps.filter(item => item.path.toLowerCase() !== entry.path.toLowerCase())
+  return windowsAssistPreferences({ enabled: true, ocr: true, apps: [...apps, entry] })
+}

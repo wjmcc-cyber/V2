@@ -13,6 +13,7 @@ export interface DesktopInfo {
   setCaptureProtection(value: boolean): Promise<DesktopWindowState>
   setHighlightAssist(value: boolean): Promise<void>
   listWindowsApps(): Promise<AllowedApp[]>
+  allowWindowsAppFile(): Promise<boolean>
   setWindowsAssist(value: WindowsAssistPreferences): Promise<void>
   setShortcut(value: string): Promise<DesktopWindowState>
   hideWindow(): Promise<void>
