@@ -1,0 +1,22 @@
+appId: com.contextoverlay.windows
+productName: Context Overlay
+directories:
+  output: release
+files:
+  - out/**/*
+  - package.json
+asar: true
+extraResources:
+  - from: windows-helper
+    to: windows-helper
+    filter: ["*.ps1", "*.cs"]
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  artifactName: Context-Overlay-${version}-${arch}-Setup.${ext}
