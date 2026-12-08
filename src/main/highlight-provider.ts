@@ -4,6 +4,8 @@ import type { WebContents } from 'electron'
 // composer roots, and refuse ambiguous layouts rather than targeting another editor.
 function inspectComposer(): { editor: HTMLElement | null; container: Element | null; reason: string } {
   const candidates = new Map<HTMLElement, Element>()
+  const containerSelector = '[data-testid="composer"],[data-testid="composer-form"],#composer-background,[data-type="unified-composer"]'
+  const sendSelector = 'button[data-testid="send-button"],button#composer-submit-button,button[aria-label="Send prompt"],button[aria-label="Send message"],button[aria-label="Send"]'
   // Exact provider labels cover revisions that change IDs. Never fall back to an
   // arbitrary textbox (search, Canvas and other editors can coexist with chat).
   const selectors = ['#prompt-textarea', '#mobile-composer-prompt']
@@ -15,8 +17,8 @@ function inspectComposer(): { editor: HTMLElement | null; container: Element | n
   // A multiline rich editor must also have a provider-specific Send control in
   // its own composer. This supports editor-library changes without choosing search.
   for (const node of document.querySelectorAll('[role="textbox"][contenteditable][aria-multiline="true"]')) {
-    const container = node.closest('form,[data-testid="composer"],[data-testid="composer-form"],#composer-background,[data-type="unified-composer"]')
-    if (container?.querySelector('button[data-testid="send-button"],button[aria-label="Send prompt"],button[aria-label="Send message"]')) selectors.push('[role="textbox"][contenteditable][aria-multiline="true"]')
+    const container = node.closest('form') || node.closest(containerSelector)
+    if (container?.querySelector(sendSelector)) selectors.push('[role="textbox"][contenteditable][aria-multiline="true"]')
   }
   const roots = document.querySelectorAll(selectors.join(','))
   let editable = 0
@@ -30,13 +32,15 @@ function inspectComposer(): { editor: HTMLElement | null; container: Element | n
       if (!Array.from(node.getClientRects()).some(rect => rect.width > 0 && rect.height > 0)) continue
       if (getComputedStyle(node).visibility !== 'visible') continue
       visible++
-      const container = node.closest('form,[data-testid="composer"],[data-testid="composer-form"],#composer-background,[data-type="unified-composer"]')
+      // The Send control can be a sibling of the inner composer background.
+      // Prefer the actual form so those controls remain in scope.
+      const container = node.closest('form') || node.closest(containerSelector)
       if (!container) continue
       // Unlabelled rich editors require a local Send control even when another
       // multiline editor elsewhere caused the selector to be registered.
       const labelled = node.matches('#prompt-textarea,#mobile-composer-prompt') ||
         ['placeholder', 'data-placeholder', 'aria-label'].some(attribute => ['Ask ChatGPT', 'Ask anything', 'Chat with ChatGPT'].includes(node.getAttribute(attribute) || '')) || root !== node
-      if (!labelled && !container.querySelector('button[data-testid="send-button"],button[aria-label="Send prompt"],button[aria-label="Send message"]')) continue
+      if (!labelled && !container.querySelector(sendSelector)) continue
       candidates.set(node, container)
     }
   }
@@ -51,12 +55,29 @@ function inspectComposer(): { editor: HTMLElement | null; container: Element | n
   return { editor: null, container: null, reason }
 }
 
+function inspectSendControl(container: Element | null): { button: HTMLButtonElement | null; reason: string } {
+  if (!container) return { button: null, reason: 'missing composer container' }
+  const visible = (node: Element): boolean => Array.from(node.getClientRects()).some(rect => rect.width > 0 && rect.height > 0) && getComputedStyle(node).visibility === 'visible'
+  const known = Array.from(container.querySelectorAll<HTMLButtonElement>('button[data-testid="send-button"],button#composer-submit-button,button[aria-label="Send prompt"],button[aria-label="Send message"],button[aria-label="Send"]')).filter(visible)
+  // Only an explicit submit button in the recognized composer's own form is a
+  // fallback. Never submit via an arbitrary button, Enter key or another form.
+  const candidates = (known.length ? known : container.matches('form') ? Array.from(container.querySelectorAll<HTMLButtonElement>('button[type="submit"]')) : []).filter(button =>
+    (container.matches('form') ? button.form === container : button.form === null) && visible(button))
+  if (candidates.length !== 1) return { button: null, reason: candidates.length > 1 ? 'multiple Send controls' : 'no visible Send control' }
+  const button = candidates[0]
+  if (button.disabled || button.getAttribute('aria-disabled') === 'true' || button.hasAttribute('data-disabled')) return { button: null, reason: 'Send control is disabled' }
+  return { button, reason: 'ready' }
+}
+
 // Read-only connection diagnostics. Enumerate control types and fixed booleans,
 // never values, innerText, HTML, arbitrary labels/IDs, messages or account details.
 export async function highlightConnectionStatus(contents: WebContents): Promise<string> {
   return contents.executeJavaScript(`(() => {
-    const {editor,reason} = (${inspectComposer.toString()})();
-    if (editor) return 'Connected (adapter 3). ChatGPT message box recognized. No draft or conversation content was read; nothing was sent.';
+    const {editor,container,reason} = (${inspectComposer.toString()})();
+    if (editor) {
+      const send = (${inspectSendControl.toString()})(container);
+      return 'Connected (adapter 4). ChatGPT message box recognized. Send control: ' + send.reason + '. No draft or conversation content was read; nothing was sent.';
+    }
     const controls = Array.from(document.querySelectorAll('textarea,[contenteditable]:not([contenteditable="false"]),[role="textbox"]')).slice(0,8).map(node => {
       const tag = ['TEXTAREA','DIV','P'].includes(node.tagName) ? node.tagName : 'OTHER';
       const kind = node.getAttribute('contenteditable') === 'plaintext-only' ? 'plain' : node.isContentEditable ? 'rich' : 'text';
@@ -64,7 +85,7 @@ export async function highlightConnectionStatus(contents: WebContents): Promise<
       const labelled = ['aria-label','placeholder','data-placeholder'].some(attr => ['Ask ChatGPT','Ask anything','Chat with ChatGPT'].includes(node.getAttribute(attr)));
       return tag + '/' + kind + '/visible=' + Number(visible) + '/textbox=' + Number(node.getAttribute('role') === 'textbox') + '/multiline=' + Number(node.getAttribute('aria-multiline') === 'true') + '/form=' + Number(!!node.closest('form')) + '/label=' + Number(labelled);
     });
-    return 'Connected (adapter 3), but ' + reason + '. Controls: ' + (controls.join('; ') || 'none') + '. Frames=' + document.querySelectorAll('iframe').length + '. Read-only check: no content read or sent.';
+    return 'Connected (adapter 4), but ' + reason + '. Controls: ' + (controls.join('; ') || 'none') + '. Frames=' + document.querySelectorAll('iframe').length + '. Read-only check: no content read or sent.';
   })()`)
 }
 
@@ -91,7 +112,7 @@ export async function submitHighlight(contents: WebContents, prompt: string, sti
     if (!stillEnabled()) throw new Error('Highlight mode was turned off before submission.')
     ready = await contents.executeJavaScript(`(() => {
     const {editor, container:form, reason} = (${inspectComposer.toString()})();
-    if (!editor) return {missing:true, error:'ChatGPT message box unavailable (adapter 3: ' + reason + '). Use Check app connection for the read-only control report.'};
+    if (!editor) return {missing:true, error:'ChatGPT message box unavailable (adapter 4: ' + reason + '). Use Check app connection for the read-only control report.'};
     const check = () => {
     if (document.querySelector('[data-testid="stop-button"]')) return 'ChatGPT is still answering. Wait before highlighting another question.';
     if ((editor.value || editor.innerText || '').trim()) return 'ChatGPT already contains a draft. It has been preserved; this highlight was not inserted.';
@@ -123,7 +144,8 @@ export async function submitHighlight(contents: WebContents, prompt: string, sti
   })()`)
   if (!inserted) throw new Error('The ChatGPT composer changed; the existing content was preserved.')
   // Give the site's own input handlers time to update the Send button.
-  for (let attempt = 0; attempt < 20; attempt++) {
+  let sendReason = 'no visible Send control'
+  for (let attempt = 0; attempt < 50; attempt++) {
     if (!stillEnabled()) throw new Error('Highlight mode was turned off. A prepared draft may remain; nothing was automatically retried.')
     const result = await contents.executeJavaScript(`(() => {
       const {editor, container:form} = (${inspectComposer.toString()})();
@@ -132,15 +154,15 @@ export async function submitHighlight(contents: WebContents, prompt: string, sti
       if (actual !== ${JSON.stringify(prompt.trim())}) return 'changed';
       if (form?.querySelector('img,video,audio,[data-testid="file-thumbnail"],[data-testid="attachment-preview"],button[aria-label^="Remove"]') ||
         Array.from(form?.querySelectorAll('input[type="file"]') || []).some(input => input.files?.length) || document.querySelector('[data-testid="stop-button"]')) return 'changed';
-      const buttons = Array.from(form?.querySelectorAll('button[data-testid="send-button"],button[aria-label="Send prompt"],button[aria-label="Send message"]') || []).filter(button => !button.disabled && button.getClientRects().length);
-      if (buttons.length !== 1) return 'wait';
-      const button = buttons[0];
+      const {button,reason} = (${inspectSendControl.toString()})(form);
+      if (!button) return 'wait:' + reason;
       button.click();
       return 'sent';
     })()`)
     if (result === 'sent') return
     if (result === 'changed') throw new Error('The prepared message changed. It was not automatically sent.')
+    if (typeof result === 'string' && result.startsWith('wait:')) sendReason = result.slice(5)
     await new Promise(resolve => setTimeout(resolve, 100))
   }
-  throw new Error('ChatGPT’s Send control is unavailable. A prepared draft may remain; review it manually. No automatic retry was made.')
+  throw new Error(`ChatGPT’s Send control is unavailable (adapter 4: ${sendReason}). A prepared draft may remain; review it manually. No automatic retry was made.`)
 }

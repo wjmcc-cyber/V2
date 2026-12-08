@@ -54,7 +54,7 @@ export class ChatGPTView {
   async highlightStatus(): Promise<string> {
     if (this.disposed || this.state.status !== 'ready' || this.state.page !== 'chatgpt' ||
       providerDestination(this.view.webContents.getURL(), this.fixtureOrigin) !== 'chatgpt') {
-      return 'Connected (adapter 3). ChatGPT is not ready in the overlay. No content was read or sent.'
+      return 'Connected (adapter 4). ChatGPT is not ready in the overlay. No content was read or sent.'
     }
     return highlightConnectionStatus(this.view.webContents)
   }

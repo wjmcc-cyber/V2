@@ -141,6 +141,37 @@ export async function checkHighlights(overlay: OverlayWindow): Promise<void> {
     assert.equal(await remote.executeJavaScript('window.__highlightSent[2]'), 'Synthetic semantic editor without a form.')
     await remote.executeJavaScript(`(() => {
       document.querySelector('#composer-background').remove();
+      const form=document.createElement('form');
+      form.innerHTML='<div id="composer-background"><div contenteditable="plaintext-only" aria-label="Ask ChatGPT"></div></div><button type="button" aria-label="Send" aria-disabled="true">Send</button><button type="button" aria-label="Use voice">Voice</button>';
+      document.body.append(form); window.__sendVariants=[];
+      form.addEventListener('submit',event=>event.preventDefault());
+      form.querySelector('button').addEventListener('click',event=>{
+        event.preventDefault(); const editor=form.querySelector('[contenteditable]');
+        window.__sendVariants.push(editor.innerText); editor.innerHTML='';
+      });
+      form.querySelector('[contenteditable]').addEventListener('input',()=>{
+        window.__sendEnableTimer=setTimeout(()=>form.querySelector('button').removeAttribute('aria-disabled'),2300);
+      },{once:true});
+    })()`)
+    assert.ok((await highlightConnectionStatus(remote)).includes('Send control is disabled'))
+    const started = Date.now()
+    await submitHighlight(remote, 'Synthetic delayed Send button outside composer background.', () => true)
+    assert.ok(Date.now()-started >= 2200, 'waits for aria-disabled Send to enable before clicking')
+    assert.equal(await remote.executeJavaScript('window.__sendVariants.length'), 1)
+    await remote.executeJavaScript("(() => { const button=document.querySelector('form button'); button.removeAttribute('aria-label'); button.type='submit' })()")
+    await submitHighlight(remote, 'Synthetic explicit form submit button.', () => true)
+    assert.equal(await remote.executeJavaScript('window.__sendVariants[1]'), 'Synthetic explicit form submit button.')
+    await remote.executeJavaScript("(() => { const button=document.querySelector('form button'); button.id='composer-submit-button'; button.type='button' })()")
+    await submitHighlight(remote, 'Synthetic composer submit ID.', () => true)
+    assert.equal(await remote.executeJavaScript('window.__sendVariants.length'), 3, 'each prepared passage clicks Send exactly once')
+    await remote.executeJavaScript(`(() => {
+      const button=document.querySelector('form button'); button.disabled=true;
+      setTimeout(()=>{document.querySelector('[contenteditable]').innerText='Edited synthetic draft'},150);
+    })()`)
+    await assert.rejects(submitHighlight(remote, 'Synthetic draft that will be edited.', () => true), /prepared message changed/)
+    assert.equal(await remote.executeJavaScript('window.__sendVariants.length'), 3, 'edited draft is never sent')
+    await remote.executeJavaScript(`(() => {
+      document.querySelector('form').remove();
       const editor=document.createElement('div'); editor.contentEditable='plaintext-only'; editor.setAttribute('role','textbox');
       editor.setAttribute('aria-label','PRIVATE-SYNTHETIC-LABEL'); document.body.append(editor);
       Object.defineProperty(editor,'innerText',{get(){throw new Error('Diagnostics must not read text')}});
@@ -151,6 +182,12 @@ export async function checkHighlights(overlay: OverlayWindow): Promise<void> {
     assert.ok(report.includes('DIV/plain/visible=1/textbox=1/multiline=0/form=0/label=0'), report)
     assert.equal(report.includes('PRIVATE-SYNTHETIC-LABEL'), false, 'diagnostics expose only fixed structural tokens')
     assert.equal(await remote.executeJavaScript('window.__highlightSent.length'), 3, 'connection checks do not send messages')
+    await remote.executeJavaScript(`(() => {
+      const editor=document.querySelector('[contenteditable]'); editor.setAttribute('aria-multiline','true');
+      const form=document.createElement('form'); document.body.append(form); form.append(editor);
+      const button=document.createElement('button'); button.type='submit'; form.append(button);
+    })()`)
+    assert.ok((await highlightConnectionStatus(remote)).includes('but no recognized message box'), 'an arbitrary multiline form is not accepted just because it has a submit button')
     console.log('Native highlight check passed: actual checkbox, authenticated helper/pipe, desktop/compact/labeled composers, layout delay, ambiguous/unrelated editor rejection, preserved browser focus, duplicate protection, draft preservation and disable.')
   } finally {
     await overlay.setHighlightAssist(false)
