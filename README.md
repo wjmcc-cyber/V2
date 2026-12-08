@@ -43,7 +43,11 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
+`start` and `dev` first run the pinned Electron package’s `install-electron` command, which downloads its official runtime if missing. Electron 45 no longer downloads that runtime during `npm ci`; electron-vite needs it installed before launching. The installer checks the existing version and skips the download when already installed.
+
 Both paths use the same commands. `npm.cmd` is npm's Windows launcher and avoids PowerShell execution-policy problems with `npm.ps1`. In a terminal permitting npm scripts, `npm` works as well.
+
+For development, prefer a folder outside OneDrive, such as `C:\Projects\context-overlay-windows`. `npm ci` replaces the dependency folder, which can generate thousands of cloud-sync deletions inside OneDrive. Do not approve an unexplained bulk-delete prompt.
 
 ## Checks and builds
 
