@@ -2,19 +2,32 @@ import type { WebContents } from 'electron'
 
 // ChatGPT uses a separate textarea in its compact layout. Only accept known
 // composer roots, and refuse ambiguous layouts rather than targeting another editor.
-function findComposer(): HTMLElement | null {
+function inspectComposer(): { editor: HTMLElement | null; reason: string } {
   const candidates = new Set<HTMLElement>()
-  for (const root of document.querySelectorAll('#prompt-textarea,#mobile-composer-prompt')) {
+  // Exact provider labels cover revisions that change IDs. Never fall back to an
+  // arbitrary textbox (search, Canvas and other editors can coexist with chat).
+  const roots = document.querySelectorAll('#prompt-textarea,#mobile-composer-prompt,textarea[placeholder="Ask ChatGPT"],textarea[placeholder="Ask anything"],textarea[aria-label="Chat with ChatGPT"],[contenteditable="true"][aria-label="Chat with ChatGPT"],[contenteditable="true"][data-placeholder="Ask anything"],[contenteditable="true"][data-placeholder="Ask ChatGPT"]')
+  let editable = 0
+  let visible = 0
+  for (const root of roots) {
     for (const node of [root, ...root.querySelectorAll('textarea,[contenteditable="true"]')]) {
-      if (!(node instanceof HTMLElement) || !node.closest('form')) continue
+      if (!(node instanceof HTMLElement)) continue
       if (!(node instanceof HTMLTextAreaElement || node.isContentEditable)) continue
       if (node instanceof HTMLTextAreaElement && (node.disabled || node.readOnly)) continue
+      editable++
       if (!Array.from(node.getClientRects()).some(rect => rect.width > 0 && rect.height > 0)) continue
       if (getComputedStyle(node).visibility !== 'visible') continue
+      visible++
+      if (!node.closest('form')) continue
       candidates.add(node)
     }
   }
-  return candidates.size === 1 ? [...candidates][0] : null
+  if (candidates.size === 1) return { editor: [...candidates][0], reason: '' }
+  // Structural status only: no draft, message, page text, URL or account data.
+  const reason = candidates.size > 1 ? 'multiple visible message boxes' :
+    visible ? 'message box has no supported form' : editable ? 'message box is hidden' :
+      roots.length ? 'message box is not editable' : 'no recognized message box'
+  return { editor: null, reason }
 }
 
 function composerText(editor: Element): string {
@@ -33,20 +46,31 @@ function composerText(editor: Element): string {
 
 // Only used on the guarded ChatGPT view. No message content is evaluated as code.
 export async function submitHighlight(contents: WebContents, prompt: string, stillEnabled: () => boolean): Promise<void> {
-  const ready = await contents.executeJavaScript(`(() => {
-    const editor = (${findComposer.toString()})();
-    if (!editor) return 'ChatGPT composer is unavailable. Sign in and open a chat first.';
+  // Restoring the overlay or closing settings can briefly reflow the website.
+  // Wait only before preparing a draft; never retry insertion or clicking Send.
+  let ready: { missing: boolean; error: string | null } = { missing: true, error: null }
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (!stillEnabled()) throw new Error('Highlight mode was turned off before submission.')
+    ready = await contents.executeJavaScript(`(() => {
+    const {editor, reason} = (${inspectComposer.toString()})();
+    if (!editor) return {missing:true, error:'ChatGPT message box unavailable (adapter 2: ' + reason + '). Open the chat in the overlay and try again.'};
+    const check = () => {
     if (document.querySelector('[data-testid="stop-button"]')) return 'ChatGPT is still answering. Wait before highlighting another question.';
     if ((editor.value || editor.innerText || '').trim()) return 'ChatGPT already contains a draft. It has been preserved; this highlight was not inserted.';
     const form = editor.closest('form');
     if (!form || form.querySelector('img,video,audio,[data-testid="file-thumbnail"],[data-testid="attachment-preview"],button[aria-label^="Remove"]') ||
       Array.from(form.querySelectorAll('input[type="file"]')).some(input => input.files?.length)) return 'ChatGPT has staged content or an unsupported composer. Review it manually first.';
     return null;
+    };
+    return {missing:false,error:check()};
   })()`)
-  if (ready) throw new Error(String(ready))
+    if (!ready.missing) break
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  if (ready.error) throw new Error(ready.error)
   if (!stillEnabled()) throw new Error('Highlight mode was turned off before submission.')
   const inserted = await contents.executeJavaScript(`(() => {
-    const editor = (${findComposer.toString()})();
+    const {editor} = (${inspectComposer.toString()})();
     if (!editor || (editor.value || editor.innerText || '').trim()) return false;
     editor.focus({preventScroll:true});
     const text = ${JSON.stringify(prompt)};
@@ -65,7 +89,7 @@ export async function submitHighlight(contents: WebContents, prompt: string, sti
   for (let attempt = 0; attempt < 20; attempt++) {
     if (!stillEnabled()) throw new Error('Highlight mode was turned off. A prepared draft may remain; nothing was automatically retried.')
     const result = await contents.executeJavaScript(`(() => {
-      const editor = (${findComposer.toString()})();
+      const {editor} = (${inspectComposer.toString()})();
       const readText = ${composerText.toString()};
       const actual = editor ? readText(editor).replace(/\\r\\n/g, '\\n').trim() : '';
       if (actual !== ${JSON.stringify(prompt.trim())}) return 'changed';
