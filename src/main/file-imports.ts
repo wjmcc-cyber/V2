@@ -179,9 +179,9 @@ export class FileImports {
     catch { throw new Error('The saved copy is missing or unavailable. Re-import the original file.') }
   }
 
-  async preview(id: unknown, fileId: unknown): Promise<ImportPreview> {
+  async readText(id: unknown, fileId: unknown): Promise<string> {
     const file = this.attachment(id, fileId)
-    if (file.textStatus !== 'ready') return { text: '', totalCharacters: 0, message: file.warning || 'No extracted text is available. Images need manual attachment; older references need re-importing.' }
+    if (file.textStatus !== 'ready') throw new Error('Usable extracted text is unavailable.')
     try {
       const handle = await open(await this.verifyFile(file, true), 'r')
       let text: string
@@ -197,9 +197,16 @@ export class FileImports {
         text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, count))
       } finally { await handle.close() }
       if (text.length !== file.textLength || text.length > IMPORT_LIMITS.textCharacters) throw new Error('Invalid stored text')
-      return { text: text.slice(0, IMPORT_LIMITS.previewCharacters), totalCharacters: text.length,
-        message: text.length > IMPORT_LIMITS.previewCharacters ? 'Showing the first 20,000 characters of locally extracted text. Nothing has been sent to ChatGPT.' : 'Locally extracted text. Nothing has been sent to ChatGPT.' }
+      return text
     } catch { throw new Error('Extracted text is missing or unavailable. Re-import this file.') }
+  }
+
+  async preview(id: unknown, fileId: unknown): Promise<ImportPreview> {
+    const file = this.attachment(id, fileId)
+    if (file.textStatus !== 'ready') return { text: '', totalCharacters: 0, message: file.warning || 'No extracted text is available. Images need manual attachment; older references need re-importing.' }
+    const text = await this.readText(id, fileId)
+    return { text: text.slice(0, IMPORT_LIMITS.previewCharacters), totalCharacters: text.length,
+      message: text.length > IMPORT_LIMITS.previewCharacters ? 'Showing the first 20,000 characters of locally extracted text. Nothing has been sent to ChatGPT.' : 'Locally extracted text. Nothing has been sent to ChatGPT.' }
   }
 
   remove(id: unknown, fileId: unknown) {

@@ -169,7 +169,7 @@ function App(): React.JSX.Element {
       </main>
       <footer>
         <span>{!windowState ? 'Loading window preferences...' : windowState.closeToTray ? 'Closing hides to tray. Use tray > Quit Context Overlay to exit.' : 'Closing quits the app.'}</span>
-        <span>Development preview · Step 7 of 10</span>
+        <span>Development preview · Step 8 of 10</span>
       </footer>
     </div>
   )

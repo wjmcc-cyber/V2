@@ -66,6 +66,7 @@ try {
     version: 1, alwaysOnTop: false, maximized: false, opacity: 1, shortcut: 'Ctrl+Alt+Shift+F10'
   }))
   await run('imports')
+  await run('context')
   await run('workspaces')
   await run('write')
   await run('restore')
@@ -78,7 +79,7 @@ try {
   await writeFile(join(directory, 'workspaces.json'), '{corrupt workspace')
   await run('corrupt')
   if (await readFile(join(directory, 'workspaces.json'), 'utf8') !== '{corrupt workspace') throw new Error('Corrupt workspace data was overwritten')
-  log('All six native Windows lifecycle checks passed.')
+  log('All seven native Windows lifecycle checks passed.')
   }
 } finally {
   await new Promise(resolve => server.close(resolve))

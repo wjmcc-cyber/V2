@@ -4,7 +4,7 @@ A personal Windows desktop app for ChatGPT and reusable project context.
 
 ## Current status
 
-Chunks 1–7 of 10 are implemented: the floating desktop window embeds ChatGPT with a persistent session, native opacity, a configurable global shortcut, locally saved workspaces and bounded local file imports. Manual account sign-in and continued recognition after a process restart were verified on Windows on December 6, 2026, for the tested account. Provider restrictions and session expiry still apply. Context assembly/transfer and automatic preparation/submission are not implemented yet.
+Chunks 1–8 of 10 are implemented: the floating desktop window embeds ChatGPT with a persistent session, native opacity, a configurable global shortcut, locally saved workspaces, bounded local imports and manual context preview/copy. Manual account sign-in and continued recognition after a process restart were verified on Windows on December 6, 2026, for the tested account. Provider restrictions and session expiry still apply. Automatic preparation/submission and New chat automation remain for chunk 9.
 
 **ChatGPT only:** sign into the embedded website using your existing account. There are no other providers, custom provider URLs, API keys, included subscriptions, backend services, app telemetry or app analytics. ChatGPT's website connects directly to OpenAI and its services and follows their own data practices.
 
@@ -114,7 +114,7 @@ Choose a workspace in the toolbar and select **Edit workspaces**. The editor sit
 - **Personal** is created on first launch. Use **New workspace name → Create workspace** to add another, or **Workspace name → Rename** to change a name. Names are unique, case-insensitive, and limited to 80 characters; the maximum is 50 workspaces.
 - Instructions (up to 50,000 characters), reference notes (up to 100,000 characters) and future context preferences save locally as you type. Rename and Create require their buttons. The selected workspace is saved too. Check **Saved on this computer** before relying on a saved edit.
 - **Delete workspace…** opens a confirmation with Cancel. The last workspace cannot be deleted. Deletion removes that workspace's record and cleans its unshared imported copies after metadata is saved. It does not delete ChatGPT conversations, source files or other workspaces. If saving/cleanup fails, copies are retained and a notice explains the result.
-- Automatic preparation and submission preferences are stored but inactive until chunk 9; both start off. No workspace text is sent to ChatGPT in this build. Imported files are local references, not provider attachments. Combined context preview/copy arrives in chunk 8.
+- Automatic preparation and submission preferences are stored but inactive until chunk 9; both start off. Manual Preview context and Copy context are available. The app does not automatically insert, attach or send anything to ChatGPT. Imported files remain local references until you use the provider's own attachment flow.
 
 Data is saved to `%APPDATA%\Context Overlay\workspaces.json`, outside Git, using serialized same-directory temporary writes and atomic replacement. The file is limited to 8 MiB. Attachment references use opaque IDs and validated metadata, not renderer-supplied filesystem paths.
 
@@ -124,7 +124,7 @@ If saving fails, edits remain in memory and **Retry saving** is available. A nor
 
 1. Select a workspace, open **Edit workspaces** and scroll to **Saved files**.
 2. Choose **Import files…**, or drag files from Windows into the outlined drop zone. Drops outside this zone are not workspace imports. Supported extensions: `.txt`, `.md`, `.markdown`, `.pdf`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`.
-3. Review the filename, MIME type, byte size, extraction result and warnings. **View extracted text** displays a local preview of up to 20,000 characters, with the full extracted character count. **Include as a future context reference** saves selection for chunk 8; it does not send anything.
+3. Review the filename, MIME type, byte size, extraction result and warnings. **View extracted text** displays a local preview of up to 20,000 characters, with the full extracted character count. **Include extracted text in context** controls the combined preview. Images instead use **List for manual attachment in context**; image bytes are never copied as text.
 4. **Show saved file** reveals the independent copy in Explorer. To attach it, use ChatGPT's own Add files / + control and pick that copy or your original. The app does not upload or report successful provider attachments. Images retain their original bytes and require manual attachment; copying text later will not attach them.
 5. **Remove file** removes its workspace reference and deletes unshared owned copies after the metadata save succeeds. Your source remains untouched. Workspace deletion uses the same cleanup rules. Cleanup failures show a notice; unused copies can remain after a failed save, crash or blocked deletion, so check the imports folder before removing data manually.
 
@@ -141,6 +141,19 @@ If saving fails, edits remain in memory and **Retry saving** is available. A nor
 Text supports strict UTF-8 and BOM-marked UTF-16, with normalized line endings. Mozilla PDF.js extracts selectable text; there is no OCR, password prompt or PDF script execution feature. Encrypted, malformed, empty and text/page-limit documents retain their original copies with a visible warning, no usable text and selection off. Content is not silently truncated and marked complete. Oversized files, unsupported extensions, nonlocal/UNC paths, folders, symbolic links and mismatched PDF/image signatures are rejected before being added. Signature checks identify the expected format; they are not a full image-integrity scan.
 
 Copies live under `%APPDATA%\Context Overlay\imports\<opaque-ID>\original\<filename>`; extracted text is in the same ID folder's `text.txt`. Workspace JSON stores metadata and opaque IDs, never source paths or extracted text. Import processing is serialized and asynchronous; text/PDF parsing runs in a resource-limited worker so the UI remains available. Library diagnostics are suppressed instead of logging document content. Quit cancels unfinished imports, cleans partial copies, then flushes workspace metadata; completed imports remain saved. Switching workspaces does not redirect an in-progress import to a different workspace.
+
+## Manual context preview and copying
+
+1. Select a workspace and open **Edit workspaces**. Edit its instructions/notes and select the desired imported text in Saved files.
+2. In **Context for ChatGPT**, choose **Preview context**. Review the full message: workspace heading and ordinary-user-context notice, reusable instructions, reference notes, then selected text/Markdown/PDF content in the same order as Saved files. Empty sections are labelled. Unselected filenames and contents are excluded.
+3. Check the separate manual-attachment list. Selected images are named with an explicit notice that image bytes are absent. Missing/unreadable selected text, an empty workspace or an oversized combined message disables copying. Re-import or deselect unavailable text and preview again; attach originals manually where appropriate.
+4. Choose **Copy context**. Only the exact reviewed text snapshot is written to the system clipboard; a status reports the text character count and remaining manual attachments. Then paste into ChatGPT yourself, use its Add files / + control for actual images/files, review, and send yourself.
+
+The full combined preview is limited to 500,000 UTF-16 code units (the app's displayed character count), including labels. It includes complete available extracted text up to each file's 200,000-character import limit; it does not reuse the 20,000-character individual preview truncation. Over-budget context is blocked rather than silently shortened. This is a local size bound, not a token estimate or a promise about ChatGPT's model/usage limits.
+
+Any workspace edit, selection change, imported-file change or workspace switch invalidates the preview for copying. Preview again to refresh it. Copy accepts only the current main-process preview token, not arbitrary renderer text; the clipboard receives the exact text reviewed even if a renderer response object is changed. Preparing a preview does not touch the clipboard. Closing the preview or exiting releases the cached snapshot. Context is assembled in memory and is not saved to logs or another context file.
+
+Instructions are ordinary user-message text and do not override ChatGPT system instructions. File text is labelled reference material. Copy context neither creates a chat nor pastes, uploads, attaches or submits anything. Repeated show/hide retains the existing page and never submits context. The app uses Electron's main-process [clipboard API](https://www.electronjs.org/docs/latest/api/clipboard) through trusted, argument-validated IPC.
 
 ## Architecture and data
 

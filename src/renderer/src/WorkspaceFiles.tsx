@@ -41,7 +41,7 @@ export function WorkspaceFiles({ workspace, receive }: { workspace: Workspace; r
       <p>{file.textStatus === 'ready' ? `${file.textLength?.toLocaleString()} characters extracted locally`
         : file.textStatus === 'image' ? 'Image saved; attach manually in ChatGPT' : file.warning || 'No extracted text — re-import this reference'}</p>
       <label className="workspace-check"><input type="checkbox" checked={file.selected} disabled={busy || file.textStatus === 'unreadable' || !file.textStatus}
-        onChange={event => { const selected = event.currentTarget.checked; void run(async () => receive(await window.contextOverlay.selectWorkspaceFile(workspace.id, file.id, selected))) }} />Include as a future context reference</label>
+        onChange={event => { const selected = event.currentTarget.checked; void run(async () => receive(await window.contextOverlay.selectWorkspaceFile(workspace.id, file.id, selected))) }} />{file.textStatus === 'image' ? 'List for manual attachment in context' : 'Include extracted text in context'}</label>
       {file.textStatus === 'ready' && <button type="button" disabled={busy} onClick={() => { void run(async () => setPreview({ ...await window.contextOverlay.previewWorkspaceFile(workspace.id, file.id), name: file.name })) }}>View extracted text</button>}
       <button type="button" disabled={busy} onClick={() => { void run(() => window.contextOverlay.showWorkspaceFile(workspace.id, file.id)) }}>Show saved file</button>
       <button type="button" disabled={busy} onClick={() => { void run(async () => { receive(await window.contextOverlay.removeWorkspaceFile(workspace.id, file.id)); setPreview(null) }) }}>Remove file</button>
@@ -49,6 +49,6 @@ export function WorkspaceFiles({ workspace, receive }: { workspace: Workspace; r
     </li>)}</ul>
     {preview && <div className="file-text-preview"><h3>{preview.name}</h3><p>{preview.message}</p><p>{preview.totalCharacters.toLocaleString()} total characters</p>
       <pre>{preview.text}</pre><button type="button" onClick={() => setPreview(null)}>Close text preview</button></div>}
-    <p className="workspace-hint">To attach a file, use ChatGPT’s normal Add files / + control and choose the saved copy or your original. Show saved file locates the copy in Explorer. This app does not upload files. Copying text in chunk 8 will not attach images.</p>
+    <p className="workspace-hint">To attach a file, use ChatGPT’s normal Add files / + control and choose the saved copy or your original. Show saved file locates the copy in Explorer. This app does not upload files. Copy context copies text only; it never attaches images.</p>
   </section>
 }

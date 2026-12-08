@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, screen, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, screen, shell, Tray } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -13,6 +13,7 @@ import { OverlayShortcut } from './shortcut.ts'
 import { WorkspaceStore } from './workspace-store.ts'
 import { FileImports } from './file-imports.ts'
 import { workspaceId } from './workspace-policy.ts'
+import { ContextService } from './context-service.ts'
 
 export class OverlayWindow {
   readonly window: BrowserWindow
@@ -20,6 +21,7 @@ export class OverlayWindow {
   readonly shortcut: OverlayShortcut
   readonly workspaces: WorkspaceStore
   readonly imports: FileImports
+  readonly context: ContextService
   tray: Tray | null = null
   trayMenu: Menu | null = null
   private store: WindowStore
@@ -34,6 +36,7 @@ export class OverlayWindow {
     this.store = store
     this.workspaces = workspaces
     this.imports = new FileImports(app.getPath('userData'), workspaces, join(__dirname, 'import-worker.cjs'))
+    this.context = new ContextService(workspaces, this.imports, text => clipboard.writeText(text))
     this.storageError = null
     this.loadWarning = error
     const bounds = fitWindowBounds(saved.bounds, this.workAreas())
@@ -170,6 +173,7 @@ export class OverlayWindow {
   prepareToQuit(): void {
     this.closingForQuit = true
     this.shortcut.dispose()
+    this.context.dispose()
     this.workspaces.onChanged = undefined
     clearTimeout(this.timer)
     this.provider.dispose()
@@ -293,6 +297,9 @@ export class OverlayWindow {
     workspaceCommand('workspaces:update', 2, (id, edit) => this.workspaces.update(id, edit))
     workspaceCommand('workspaces:delete', 2, (id, name) => this.imports.removeWorkspace(id, name))
     workspaceCommand('workspaces:save', 0, async () => { await this.workspaces.flush(); return this.workspaces.getState() })
+    workspaceCommand('context:preview', 1, id => this.context.preview(id))
+    workspaceCommand('context:copy', 1, token => this.context.copy(token))
+    workspaceCommand('context:discard', 1, token => this.context.discard(token))
     workspaceCommand('files:pick', 1, async id => {
       workspaceId(id)
       const state = this.workspaces.getState()

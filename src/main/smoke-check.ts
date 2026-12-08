@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, dialog, globalShortcut, screen } from 'electron'
+import { app, clipboard, ClipboardItem, dialog, globalShortcut, screen } from 'electron'
 import type { OverlayWindow } from './overlay.ts'
 import { fitWindowBounds } from './window-state.ts'
 
@@ -248,6 +248,60 @@ async function checkImports(overlay: OverlayWindow): Promise<void> {
   console.log('Native imports check passed: picker callback, bundled PDF worker, encrypted warning, disk-backed drop bridge, preview, selection, removal and original-file preservation.')
 }
 
+async function checkContext(overlay: OverlayWindow): Promise<void> {
+  const local = overlay.window.webContents
+  const remote = overlay.provider.view.webContents
+  const remoteId = remote.id
+  const remoteUrl = remote.getURL()
+  const execute = (code: string): Promise<unknown> => local.executeJavaScript(code)
+  const id = overlay.workspaces.getState().data.selectedId
+  // Opaque clipboard items stay in memory only, are never logged, and are restored.
+  const previousClipboard = await Promise.all((await clipboard.read()).map(async item => {
+    const entries = await Promise.all(item.types.map(async type => [type, await item.getType(type)] as const))
+    return new ClipboardItem(Object.fromEntries(entries))
+  }))
+  try {
+    await execute(`window.contextOverlay.updateWorkspace('${id}', { instructions: 'Synthetic context instructions', notes: 'Synthetic context notes' })`)
+    await execute("document.querySelector('button[aria-controls=\"workspace-editor\"]').click()")
+    await until(async () => await execute("Boolean(document.querySelector('.context-panel'))") === true, 'context controls visible')
+    await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Preview context').click()")
+    await until(async () => await execute("document.querySelector('#combined-context')?.value.includes('Synthetic context notes')") === true, 'combined context preview')
+    const preview = await execute("document.querySelector('#combined-context').value") as string
+    assert.match(preview, /Synthetic PDF text/)
+    assert.match(preview, /Synthetic dropped markdown/)
+    assert.match(preview, /MANUAL ATTACHMENTS - NOT INCLUDED/)
+    assert.match(preview, /local.png/)
+    assert.doesNotMatch(preview, /encrypted.pdf/, 'Unselected unreadable file is excluded')
+    await until(async () => await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Copy context')?.disabled") === false, 'copy available after review')
+    await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Copy context').click()")
+    await until(async () => await execute("Boolean(document.querySelector('.context-copied'))") === true, 'honest copied status')
+    assert.equal(await clipboard.readText(), preview, 'Native clipboard contains exactly the reviewed text')
+    assert.match(await execute("document.querySelector('.context-copied').textContent") as string, /text only.*manual attachment.*Nothing was pasted, attached or sent/)
+    overlay.toggle(); overlay.toggle()
+    await until(() => overlay.window.isVisible(), 'show/hide preserves preview')
+    assert.equal(await execute("document.querySelector('#combined-context').value"), preview)
+    await execute(`window.contextOverlay.updateWorkspace('${id}', { notes: 'Changed after context review' })`)
+    await until(async () => await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Copy context')?.disabled") === true, 'stale preview disables Copy')
+    await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Preview context').click()")
+    await until(async () => await execute("document.querySelector('#combined-context')?.value.includes('Changed after context review')") === true, 'refresh changed context')
+    assert.equal(await clipboard.readText(), preview, 'Preparing a new preview does not change the clipboard')
+    assert.equal(await execute("window.contextOverlay.copyContext('invalid-token').then(() => false, () => true)"), true, 'Malformed clipboard IPC rejected')
+    assert.equal(remote.id, remoteId)
+    assert.equal(remote.getURL(), remoteUrl)
+    await execute("document.querySelector('.context-panel').scrollIntoView({ block: 'start' })")
+    await new Promise(resolve => setTimeout(resolve, 100))
+    await mkdir(join(app.getAppPath(), '.runtime'), { recursive: true })
+    await writeFile(join(app.getAppPath(), '.runtime', 'context-desktop.png'), (await local.capturePage()).toPNG())
+    await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Close context preview').click()")
+    await execute("document.querySelector('button[aria-controls=\"workspace-editor\"]').click()")
+    await checkProviderGeometry(overlay)
+  } finally {
+    if (previousClipboard.length) await clipboard.write(previousClipboard)
+    else clipboard.clear()
+  }
+  console.log('Native context check passed: full labelled preview, selected file text, manual image notice, exact native clipboard copy, stale-preview guard and no provider navigation/submission.')
+}
+
 async function checkProvider(overlay: OverlayWindow, phase: string): Promise<void> {
   const provider = overlay.provider
   const remote = provider.view.webContents
@@ -350,6 +404,11 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
 
   if (phase === 'imports') {
     await checkImports(overlay)
+    return false
+  }
+
+  if (phase === 'context') {
+    await checkContext(overlay)
     return false
   }
 

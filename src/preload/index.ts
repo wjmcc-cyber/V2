@@ -16,6 +16,9 @@ const desktopInfo: DesktopInfo = Object.freeze({
   updateWorkspace: (id: string, edit: WorkspaceEdit) => ipcRenderer.invoke('workspaces:update', id, edit),
   deleteWorkspace: (id: string, confirmedName: string) => ipcRenderer.invoke('workspaces:delete', id, confirmedName),
   saveWorkspaces: () => ipcRenderer.invoke('workspaces:save'),
+  previewContext: (id: string) => ipcRenderer.invoke('context:preview', id),
+  copyContext: (token: string) => ipcRenderer.invoke('context:copy', token),
+  discardContext: (token: string) => ipcRenderer.invoke('context:discard', token),
   pickWorkspaceFiles: (id: string) => ipcRenderer.invoke('files:pick', id),
   importDroppedFiles: (id: string, files: File[]) => {
     if (!Array.isArray(files) || files.length > 10) return Promise.reject(new Error('Drop up to 10 local files.'))
