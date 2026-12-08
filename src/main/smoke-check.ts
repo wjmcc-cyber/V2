@@ -248,6 +248,13 @@ async function checkImports(overlay: OverlayWindow): Promise<void> {
   console.log('Native imports check passed: picker callback, bundled PDF worker, encrypted warning, disk-backed drop bridge, preview, selection, removal and original-file preservation.')
 }
 
+async function snapshotClipboard(): Promise<ClipboardItem[]> {
+  return Promise.all((await clipboard.read()).filter(item => item.types.length > 0).map(async item => {
+    const entries = await Promise.all(item.types.map(async type => [type, await item.getType(type)] as const))
+    return new ClipboardItem(Object.fromEntries(entries))
+  }))
+}
+
 async function checkContext(overlay: OverlayWindow): Promise<void> {
   const local = overlay.window.webContents
   const remote = overlay.provider.view.webContents
@@ -256,11 +263,10 @@ async function checkContext(overlay: OverlayWindow): Promise<void> {
   const execute = (code: string): Promise<unknown> => local.executeJavaScript(code)
   const id = overlay.workspaces.getState().data.selectedId
   // Opaque clipboard items stay in memory only, are never logged, and are restored.
-  const previousClipboard = await Promise.all((await clipboard.read()).map(async item => {
-    const entries = await Promise.all(item.types.map(async type => [type, await item.getType(type)] as const))
-    return new ClipboardItem(Object.fromEntries(entries))
-  }))
+  const previousClipboard = await snapshotClipboard()
   try {
+    clipboard.clear()
+    assert.equal((await snapshotClipboard()).length, 0, 'Empty clipboard entries have no formats and must not be constructed')
     await execute(`window.contextOverlay.updateWorkspace('${id}', { instructions: 'Synthetic context instructions', notes: 'Synthetic context notes' })`)
     await execute("document.querySelector('button[aria-controls=\"workspace-editor\"]').click()")
     await until(async () => await execute("Boolean(document.querySelector('.context-panel'))") === true, 'context controls visible')
@@ -272,6 +278,7 @@ async function checkContext(overlay: OverlayWindow): Promise<void> {
     assert.match(preview, /MANUAL ATTACHMENTS - NOT INCLUDED/)
     assert.match(preview, /local.png/)
     assert.doesNotMatch(preview, /encrypted.pdf/, 'Unselected unreadable file is excluded')
+    assert.equal(await clipboard.readText(), '', 'Preview alone leaves an empty clipboard unchanged')
     await until(async () => await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Copy context')?.disabled") === false, 'copy available after review')
     await execute("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Copy context').click()")
     await until(async () => await execute("Boolean(document.querySelector('.context-copied'))") === true, 'honest copied status')
