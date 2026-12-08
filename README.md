@@ -65,6 +65,10 @@ npm.cmd run dist:win
 
 After a build, `npm.cmd run probe:chatgpt` optionally loads the real site in a fresh anonymous test profile. It records sanitized loading/security metadata and an anonymous-page image in ignored `.runtime/`, then removes its test profile. Do not sign into this disposable probe; use the normal app for account verification. Internet access is required for this probe, and it is deliberately excluded from CI.
 
+## Questions from Windows apps
+
+For other Windows apps, use the separate opt-in **Read chosen Windows apps** settings. Completed text selections in allowed apps can be answered automatically; **Ctrl+Alt+O** runs local OCR on the active allowed window and sends the recognized text without an overlay click. See [setup, permissions and compatibility](docs/windows-reading.md).
+
 ## Questions from Chrome highlights
 
 The optional Chrome helper can send a completed text highlight to the current ChatGPT conversation and show the overlay without requesting focus. It requires one-time Windows helper registration, an unpacked Chrome extension, app-mode enablement and site-by-site permission. No per-question overlay click is required afterward. It defaults off, preserves existing drafts, and does not queue/retry failed questions automatically. See [setup, behavior and verification limits](docs/browser-highlights.md). Do not call the installed workflow verified until Chrome setup and a live end-to-end check have been completed.

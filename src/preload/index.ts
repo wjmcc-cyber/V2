@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { DesktopInfo, DesktopWindowState, ProviderState } from '../shared/desktop'
 import type { WorkspaceEdit, WorkspaceState } from '../shared/workspaces'
+import type { WindowsAssistPreferences } from '../shared/windows-assist'
 
 const desktopInfo: DesktopInfo = Object.freeze({
   appName: 'Context Overlay', integration: 'ChatGPT',
@@ -9,6 +10,8 @@ const desktopInfo: DesktopInfo = Object.freeze({
   setOpacity: (value: number) => ipcRenderer.invoke('window:set-opacity', value),
   setCaptureProtection: (value: boolean) => ipcRenderer.invoke('window:set-capture-protection', value),
   setHighlightAssist: (value: boolean) => ipcRenderer.invoke('window:set-highlight-assist', value),
+  listWindowsApps: () => ipcRenderer.invoke('windows-reading:list-apps'),
+  setWindowsAssist: (value: WindowsAssistPreferences) => ipcRenderer.invoke('windows-reading:set', value),
   setShortcut: (value: string) => ipcRenderer.invoke('window:set-shortcut', value),
   hideWindow: () => ipcRenderer.invoke('window:hide'),
   setSettingsOpen: (open: boolean) => ipcRenderer.invoke('window:settings', open),

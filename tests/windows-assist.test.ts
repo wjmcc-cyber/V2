@@ -1,0 +1,53 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { allowedApp, DEFAULT_WINDOWS_ASSIST, windowsAssistPreferences } from '../src/shared/windows-assist.ts'
+import { parseWindowState } from '../src/main/window-state.ts'
+import { WindowsAssist } from '../src/main/windows-assist.ts'
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+test('Windows reading defaults off for existing installs and validates exact app permissions', () => {
+  const state = parseWindowState({ version: 1, alwaysOnTop: false, maximized: false })
+  assert.deepEqual(state.windowsAssist, DEFAULT_WINDOWS_ASSIST)
+  const value = { enabled: true, ocr: true, apps: [{ name: 'Notepad.exe', path: 'C:\\Windows\\notepad.exe' }] }
+  const parsed = windowsAssistPreferences(value)
+  assert.equal(allowedApp('c:\\WINDOWS\\NOTEPAD.EXE', parsed), true)
+  assert.equal(allowedApp('C:\\Other\\notepad.exe', parsed), false)
+  assert.equal(allowedApp(value.apps[0].path, { ...parsed, enabled: false }), false)
+  for (const input of [null, { ...value, enabled: 'true' }, { ...value, captureAll: true }, { ...value, apps: [...value.apps, ...value.apps] },
+    { ...value, apps: [{ name: 'App', path: '\\\\server\\app.exe' }] }, { ...value, apps: [{ name: 'App', path: 'C:\\folder\\..\\app.exe' }] },
+    { ...value, apps: [{ name: 'App', path: 'C:\\app.exe\n' }] }]) assert.throws(() => windowsAssistPreferences(input))
+  parsed.apps[0].name = 'Changed'
+  assert.equal(value.apps[0].name, 'Notepad.exe', 'saved permission objects are not shared')
+})
+
+test('paused Windows reading allows stale app permissions to be removed and cannot start OCR', async () => {
+  let registrations = 0, questions = 0
+  const manager = new WindowsAssist('missing-helper', undefined, { register: () => { registrations++; return true }, unregister: () => {} },
+    async () => { questions++ }, () => {})
+  await manager.configure({ enabled: false, ocr: true, apps: [{ name: 'Uninstalled app', path: 'C:\\missing-example\\app.exe' }] })
+  await manager.readScreen()
+  await manager.configure({ enabled: false, ocr: false, apps: [] })
+  assert.equal(manager.state().running, false)
+  assert.equal(manager.saved().apps.length, 0)
+  assert.equal(registrations, 0)
+  assert.equal(questions, 0)
+  manager.stop()
+})
+
+test('turning Windows reading off during app validation prevents late helper and shortcut startup', async () => {
+  if (process.platform !== 'win32') return
+  const directory = await mkdtemp(join(tmpdir(), 'context-overlay-policy-'))
+  const path = join(directory, 'synthetic.exe')
+  await writeFile(path, '')
+  let registrations = 0
+  const manager = new WindowsAssist('missing-helper', undefined, { register: () => { registrations++; return true }, unregister: () => {} }, async () => {}, () => {})
+  const pending = manager.configure({ enabled: true, ocr: true, apps: [{ name: 'Synthetic app', path }] })
+  await manager.configure({ enabled: false, ocr: false, apps: [] })
+  await pending
+  assert.equal(manager.state().enabled, false)
+  assert.equal(manager.state().running, false)
+  assert.equal(registrations, 0)
+  manager.stop()
+})

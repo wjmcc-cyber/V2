@@ -2,6 +2,7 @@ import type { WorkspaceEdit, WorkspaceState } from './workspaces'
 import type { ImportBatchResult, ImportPreview } from './imports'
 import type { ContextCopyResult, ContextPreview } from './context'
 import type { HighlightState } from './selection'
+import type { AllowedApp, WindowsAssistPreferences, WindowsAssistState } from './windows-assist'
 
 export interface DesktopInfo {
   readonly appName: 'Context Overlay'
@@ -11,6 +12,8 @@ export interface DesktopInfo {
   setOpacity(value: number): Promise<DesktopWindowState>
   setCaptureProtection(value: boolean): Promise<DesktopWindowState>
   setHighlightAssist(value: boolean): Promise<void>
+  listWindowsApps(): Promise<AllowedApp[]>
+  setWindowsAssist(value: WindowsAssistPreferences): Promise<void>
   setShortcut(value: string): Promise<DesktopWindowState>
   hideWindow(): Promise<void>
   setSettingsOpen(open: boolean): Promise<void>
@@ -62,6 +65,7 @@ export interface CapturePrivacyState {
 }
 
 export interface DesktopWindowState {
+  windowsAssist: WindowsAssistState
   highlightAssist: HighlightState
   capturePrivacy: CapturePrivacyState
   settingsOpen: boolean

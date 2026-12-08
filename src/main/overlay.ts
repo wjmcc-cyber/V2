@@ -17,6 +17,7 @@ import { ContextService } from './context-service.ts'
 import { SettingsCog } from './settings-cog.ts'
 import { CapturePrivacy } from './capture-privacy.ts'
 import { HighlightAssistant } from './highlight-assistant.ts'
+import { WindowsAssist } from './windows-assist.ts'
 
 export class OverlayWindow {
   readonly window: BrowserWindow
@@ -28,6 +29,8 @@ export class OverlayWindow {
   readonly cog: SettingsCog
   readonly capturePrivacy: CapturePrivacy
   readonly highlights: HighlightAssistant
+  readonly windowsAssist: WindowsAssist
+  private automaticBusy = false
   private highlightEnabled: boolean
   private settingsOpen = false
   tray: Tray | null = null
@@ -100,13 +103,10 @@ export class OverlayWindow {
       this.updateCog()
     }, fixtureOrigin, popup => { this.capturePrivacy.track(popup); this.queuePublish() })
     this.highlights = new HighlightAssistant(app.getPath('userData'), async (prompt, stillEnabled) => {
-      if (!stillEnabled()) throw new Error('Highlight mode is off.')
-      // Show the existing chat without activating it or replacing the user's current tab.
-      this.setSettingsOpen(false)
-      this.window.showInactive()
-      this.window.moveTop()
-      await this.provider.askHighlight(prompt, stillEnabled)
+      await this.askAutomatically(prompt, stillEnabled)
     }, () => this.queuePublish(), () => this.provider.highlightStatus())
+    this.windowsAssist = new WindowsAssist(app.isPackaged ? join(process.resourcesPath, 'windows-helper') : join(app.getAppPath(), 'windows-helper'),
+      saved.windowsAssist, globalShortcut, (prompt, active) => this.askAutomatically(prompt, active), () => this.queuePublish())
     this.cog = new SettingsCog(this.window, devUrl)
     this.provider.view.webContents.on('before-input-event', (event, input) => {
       if (this.settingsOpen && input.type === 'keyDown' && input.key === 'Escape') {
@@ -129,10 +129,12 @@ export class OverlayWindow {
     await this.persist()
     this.provider.start()
     await this.highlights.configure(this.highlightEnabled)
+    await this.windowsAssist.configure(this.windowsAssist.saved()).catch(() => {})
   }
 
   getState(): DesktopWindowState {
     return {
+      windowsAssist: this.windowsAssist.state(),
       highlightAssist: this.highlights.state(),
       capturePrivacy: this.capturePrivacy.state(this.window),
       settingsOpen: this.settingsOpen, maximized: this.window.isMaximized(),
@@ -141,6 +143,18 @@ export class OverlayWindow {
       shortcut: this.shortcut.preferred, activeShortcut: this.shortcut.active, shortcutError: this.shortcut.error,
       closeToTray: this.tray !== null && !this.tray.isDestroyed(), storageError: this.storageError || this.loadWarning
     }
+  }
+
+  private async askAutomatically(prompt: string, active: () => boolean): Promise<void> {
+    if (!active()) throw new Error('Automatic reading was turned off.')
+    if (this.automaticBusy) throw new Error('Another automatic question is being prepared. Nothing was queued; select again when ChatGPT is ready.')
+    this.automaticBusy = true
+    try {
+      this.setSettingsOpen(false)
+      this.window.showInactive()
+      this.window.moveTop()
+      await this.provider.askHighlight(prompt, active)
+    } finally { this.automaticBusy = false }
   }
 
   show(): void {
@@ -160,7 +174,7 @@ export class OverlayWindow {
     const workspace = this.workspaces.getState()
     return { open: this.settingsOpen, attention: Boolean(provider?.status === 'failed' || provider?.signInWarning ||
       provider?.pendingExternalHost || workspace.error || this.storageError || this.loadWarning || this.shortcut.error ||
-      this.capturePrivacy.state(this.window).error || this.highlights?.state().error) }
+      this.capturePrivacy.state(this.window).error || this.highlights?.state().error || this.windowsAssist?.state().error) }
   }
 
   private updateCog(): void { this.cog?.update(this.cogState()) }
@@ -223,7 +237,8 @@ export class OverlayWindow {
         version: 1, bounds: this.window.getNormalBounds(),
         alwaysOnTop: this.window.isAlwaysOnTop(), maximized: this.window.isMaximized(),
         opacity: this.window.getOpacity(), shortcut: this.shortcut.preferred,
-        captureProtection: this.capturePrivacy.requested, highlightAssist: this.highlightEnabled
+        captureProtection: this.capturePrivacy.requested, highlightAssist: this.highlightEnabled,
+        windowsAssist: this.windowsAssist.saved()
       }
       await this.store.save(snapshot)
       this.storageError = null
@@ -237,6 +252,7 @@ export class OverlayWindow {
     this.closingForQuit = true
     this.shortcut.dispose()
     void this.highlights.dispose()
+    this.windowsAssist.stop()
     this.context.dispose()
     this.workspaces.onChanged = undefined
     clearTimeout(this.timer)
@@ -339,6 +355,12 @@ export class OverlayWindow {
         event.senderFrame?.url || '', this.expectedUrl)) throw new Error('Untrusted IPC sender')
     }
     const noArguments = (args: unknown[]): void => { if (args.length) throw new Error('Unexpected arguments') }
+    ipcMain.handle('windows-reading:list-apps', (event, ...args: unknown[]) => { trusted(event); noArguments(args); return this.windowsAssist.listApps() })
+    ipcMain.handle('windows-reading:set', async (event, ...args: unknown[]) => {
+      trusted(event)
+      if (args.length !== 1) throw new Error('Expected Windows reading preferences')
+      try { await this.windowsAssist.configure(args[0]) } finally { await this.persist() }
+    })
     ipcMain.handle('settings-cog:get', (event, ...args: unknown[]) => {
       this.cog.trusted(event); noArguments(args); return this.cogState()
     })

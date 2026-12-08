@@ -44,7 +44,7 @@ test('opacity rejects nonnumeric and nonfinite input, and clamps finite input to
 
 test('old settings migrate to full opacity while saved opacity remains bounded', () => {
   const old = { version: 1, alwaysOnTop: true, maximized: false }
-  assert.deepEqual(parseWindowState(old), { ...old, opacity: 1, shortcut: 'Ctrl+L', captureProtection: false, highlightAssist: false })
+  assert.deepEqual(parseWindowState(old), { ...DEFAULT_STATE, ...old })
   assert.equal(parseWindowState({ ...DEFAULT_STATE, opacity: 0.43 }).opacity, 0.43)
   assert.equal(parseWindowState({ ...old, opacity: 0 }).opacity, 0.2)
   assert.throws(() => parseWindowState({ ...old, opacity: '20%' }))

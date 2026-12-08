@@ -14,6 +14,7 @@ const electron = require('electron')
 const live = process.argv.includes('--live')
 const capture = process.argv.includes('--capture')
 const highlights = process.argv.includes('--highlights-only')
+const windowsReading = process.argv.includes('--windows-reading')
 const directory = await mkdtemp(join(tmpdir(), 'context-overlay-smoke-'))
 const server = createServer((request, response) => {
   if (request.url === '/blocked') {
@@ -35,7 +36,7 @@ const fixtureOrigin = `http://127.0.0.1:${server.address().port}`
 async function run(phase) {
   await new Promise((resolve, reject) => {
     const providerArguments = live ? [] : [`--smoke-provider-origin=${fixtureOrigin}`]
-    const child = spawn(electron, ['.', `--smoke-test=${phase}`, `--smoke-user-data=${directory}`, ...providerArguments], {
+    const child = spawn(electron, ['.', `--smoke-test=${phase}`, `--smoke-user-data=${directory}`, `--smoke-windows-fixture=${join(directory, 'windows-reader-fixture.exe')}`, ...providerArguments], {
       stdio: 'inherit', env: { ...process.env, ELECTRON_RENDERER_URL: '' }
     })
     const timer = setTimeout(() => {
@@ -56,6 +57,14 @@ try {
     await run('live')
   } else if (capture) {
     await run('capture')
+  } else if (windowsReading) {
+    await new Promise((resolve, reject) => {
+      const child=spawn(join(process.env.SystemRoot || 'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe'),
+        ['-NoProfile','-NonInteractive','-File','scripts/Build-WindowsFixture.ps1','-OutputPath',join(directory,'windows-reader-fixture.exe')],{stdio:'inherit',windowsHide:true})
+      child.on('error',reject); child.on('exit',code=>code===0?resolve():reject(new Error('Native fixture compilation failed')))
+    })
+    await writeFile(join(directory, 'window.json'), JSON.stringify({version:1,alwaysOnTop:false,maximized:false,shortcut:'Ctrl+Alt+Shift+F10'}))
+    await run('windows-reading')
   } else if (highlights) {
     await writeFile(join(directory, 'window.json'), JSON.stringify({ version: 1, alwaysOnTop: false, maximized: false, shortcut: 'Ctrl+Alt+Shift+F10' }))
     await run('highlights')

@@ -435,6 +435,11 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     await checkHighlights(overlay)
     return false
   }
+  if (phase === 'windows-reading') {
+    const { checkWindowsReading } = await import('./windows-assist-smoke.ts')
+    await checkWindowsReading(overlay)
+    return false
+  }
   if (phase === 'live') {
     const deadline = Date.now() + 40_000
     while (overlay.provider.getState().status === 'loading' && Date.now() < deadline) {

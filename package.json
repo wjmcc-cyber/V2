@@ -20,6 +20,7 @@
     "dist:win": "npm run build && electron-builder --win nsis --x64",
     "test:smoke": "node scripts/smoke.mjs",
     "test:highlights": "node scripts/smoke.mjs --highlights-only",
+    "test:windows-reading": "node scripts/smoke.mjs --windows-reading",
     "probe:chatgpt": "node scripts/smoke.mjs --live",
     "probe:capture": "node scripts/smoke.mjs --capture"
   },
