@@ -452,11 +452,13 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
       nodeAvailable: await remote.executeJavaScript("typeof require !== 'undefined' || typeof process !== 'undefined'").catch(() => null),
       appBridgeAvailable: await remote.executeJavaScript("typeof window.contextOverlay !== 'undefined'").catch(() => null),
       bounds: overlay.provider.view.getBounds(),
+      composerStructure: await remote.executeJavaScript(`Array.from(document.querySelectorAll('textarea,[contenteditable],#prompt-textarea,[role="textbox"]')).map(node => ({tag:node.tagName,id:node.id,editable:node.isContentEditable,role:node.getAttribute('role'),label:node.getAttribute('aria-label'),placeholder:node.getAttribute('placeholder') || node.getAttribute('data-placeholder'),visible:Array.from(node.getClientRects()).some(rect => rect.width > 0 && rect.height > 0),inForm:!!node.closest('form')}))`).catch(() => null),
       accountSignInVerified: false
     }
-    await writeFile(join(output, 'chatgpt-probe.png'), (await remote.capturePage()).toPNG())
     await writeFile(join(output, 'chatgpt-probe.json'), JSON.stringify(evidence, null, 2))
     console.log('Live ChatGPT probe (fresh anonymous test session):', JSON.stringify(evidence))
+    try { await writeFile(join(output, 'chatgpt-probe.png'), (await remote.capturePage()).toPNG()) }
+    catch { console.log('Anonymous page image unavailable; sanitized structural metadata was recorded.') }
     return false
   }
   await checkProvider(overlay, phase)

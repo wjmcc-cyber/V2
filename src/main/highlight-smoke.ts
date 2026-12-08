@@ -25,8 +25,9 @@ export async function checkHighlights(overlay: OverlayWindow): Promise<void> {
     document.body.append(form);
     window.__highlightSent = [];
     form.querySelector('button').addEventListener('click', () => {
-      window.__highlightSent.push(form.querySelector('#prompt-textarea').innerText);
-      form.querySelector('#prompt-textarea').innerHTML = '';
+      const editor = form.querySelector('textarea') || form.querySelector('#prompt-textarea');
+      window.__highlightSent.push(editor.value ?? editor.innerText);
+      if (editor.tagName === 'TEXTAREA') editor.value = ''; else editor.innerHTML = '';
     });
   })()`)
   overlay.setSettingsOpen(true)
@@ -71,6 +72,17 @@ export async function checkHighlights(overlay: OverlayWindow): Promise<void> {
     assert.equal(overlay.window.isVisible(), true, 'highlight restores the hidden overlay without activating it')
     assert.equal(remote.id, originalId)
     assert.equal(await remote.executeJavaScript('window.__highlightSent.length'), 1)
+    await remote.executeJavaScript(`(() => {
+      document.querySelector('#prompt-textarea').hidden = true;
+      const editor = document.createElement('textarea'); editor.id = 'mobile-composer-prompt';
+      editor.placeholder = 'Ask ChatGPT'; document.querySelector('form').prepend(editor);
+    })()`)
+    assert.equal((await nativeRequest('synthetic-mobile-001', 'Explain a compact message box.')).ok, true)
+    assert.equal(await remote.executeJavaScript('window.__highlightSent.length'), 2, 'visible compact composer works beside hidden desktop editor')
+    await remote.executeJavaScript("document.querySelector('#mobile-composer-prompt').value='Existing compact draft'")
+    assert.equal((await nativeRequest('synthetic-mobile-002', 'Explain a different compact selection.')).ok, false)
+    assert.equal(await remote.executeJavaScript("document.querySelector('#mobile-composer-prompt').value"), 'Existing compact draft')
+    await remote.executeJavaScript("document.querySelector('#mobile-composer-prompt').remove(); document.querySelector('#prompt-textarea').hidden=false; window.__highlightSent.pop()")
     await remote.executeJavaScript(`document.querySelector('#prompt-textarea').innerHTML=''; const image=document.createElement('img'); image.dataset.testid='attachment-preview'; document.querySelector('form').append(image)`)
     assert.equal((await nativeRequest('synthetic-request-005', 'Explain this unrelated selection.')).ok, false)
     assert.equal(await remote.executeJavaScript('window.__highlightSent.length'), 1, 'staged image is not sent with an automatic highlight')

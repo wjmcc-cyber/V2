@@ -35,4 +35,6 @@ The Chrome observer is tested with simulated browser events for completed/truste
 
 The app checks the permitted ChatGPT origin and its current readiness before using the website adapter. Browser restrictions and provider sign-in/security checks remain intact. If the website's composer or Send control is unsupported, the action stops with a status instead of silently claiming success.
 
+The adapter recognizes both the desktop composer and ChatGPT's compact `mobile-composer-prompt` textarea. It selects a single visible, editable composer inside a form, ignoring hidden desktop controls and refusing ambiguous layouts. The Windows fixture covers compact submission alongside a hidden desktop editor and preserves an existing compact draft. A fresh anonymous ChatGPT probe confirmed the compact textarea structure on December 8, 2026; this did not submit a live message or verify the signed-in Chrome workflow. After updating this adapter, quit the app from its settings and restart it; the Chrome helper does not need reinstalling.
+
 References: [Chrome native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging), [Chrome content scripts and site access](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts).
