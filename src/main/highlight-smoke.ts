@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { OverlayWindow } from './overlay.ts'
+import { highlightConnectionStatus, submitHighlight } from './highlight-provider.ts'
 
 async function until(check: () => boolean | Promise<boolean>, label: string): Promise<void> {
   const deadline = Date.now() + 5_000
@@ -25,7 +26,7 @@ export async function checkHighlights(overlay: OverlayWindow): Promise<void> {
     document.body.append(form);
     window.__highlightSent = [];
     form.querySelector('button').addEventListener('click', () => {
-      const editor = form.querySelector('textarea') || form.querySelector('#prompt-textarea');
+      const editor = form.querySelector('textarea') || form.querySelector('[contenteditable]');
       window.__highlightSent.push(editor.value ?? editor.innerText);
       if (editor.tagName === 'TEXTAREA') editor.value = ''; else editor.innerHTML = '';
     });
@@ -114,6 +115,42 @@ export async function checkHighlights(overlay: OverlayWindow): Promise<void> {
     await local.executeJavaScript('window.contextOverlay.setHighlightAssist(false)')
     assert.equal((await nativeRequest('synthetic-request-004', 'What is a fixed cost?')).ok, false)
     assert.equal(await remote.executeJavaScript('window.__highlightSent.length'), 1)
+    // New editor-library variants and read-only diagnostics are tested directly
+    // against the isolated renderer; no live account or webpage content is used.
+    await remote.executeJavaScript(`(() => {
+      const editor=document.querySelector('#prompt-textarea'); editor.innerHTML='';
+      editor.id='new-editor-library'; editor.contentEditable='plaintext-only'; editor.setAttribute('aria-label','Ask ChatGPT');
+      Object.defineProperty(editor,'innerText',{configurable:true,get(){throw new Error('Diagnostics must not read draft text')}});
+      Object.defineProperty(editor,'value',{configurable:true,get(){throw new Error('Diagnostics must not read values')}});
+    })()`)
+    const recognized = await highlightConnectionStatus(remote)
+    assert.ok(recognized.includes('message box recognized'), recognized)
+    await remote.executeJavaScript("(() => { const editor=document.querySelector('[contenteditable]'); delete editor.innerText; delete editor.value })()")
+    await submitHighlight(remote, 'Synthetic plaintext editor question.', () => true)
+    assert.equal(await remote.executeJavaScript('window.__highlightSent[1]'), 'Synthetic plaintext editor question.')
+    await remote.executeJavaScript(`(() => {
+      document.querySelector('form').remove();
+      const container=document.createElement('div'); container.id='composer-background';
+      container.innerHTML='<div contenteditable="plaintext-only" role="textbox" aria-multiline="true"></div><button aria-label="Send prompt">Send</button>';
+      document.body.append(container);
+      container.querySelector('button').addEventListener('click',()=>{
+        const editor=container.querySelector('[contenteditable]'); window.__highlightSent.push(editor.innerText); editor.innerHTML='';
+      });
+    })()`)
+    await submitHighlight(remote, 'Synthetic semantic editor without a form.', () => true)
+    assert.equal(await remote.executeJavaScript('window.__highlightSent[2]'), 'Synthetic semantic editor without a form.')
+    await remote.executeJavaScript(`(() => {
+      document.querySelector('#composer-background').remove();
+      const editor=document.createElement('div'); editor.contentEditable='plaintext-only'; editor.setAttribute('role','textbox');
+      editor.setAttribute('aria-label','PRIVATE-SYNTHETIC-LABEL'); document.body.append(editor);
+      Object.defineProperty(editor,'innerText',{get(){throw new Error('Diagnostics must not read text')}});
+      Object.defineProperty(editor,'innerHTML',{get(){throw new Error('Diagnostics must not read HTML')}});
+      Object.defineProperty(editor,'value',{get(){throw new Error('Diagnostics must not read values')}});
+    })()`)
+    const report = await highlightConnectionStatus(remote)
+    assert.ok(report.includes('DIV/plain/visible=1/textbox=1/multiline=0/form=0/label=0'), report)
+    assert.equal(report.includes('PRIVATE-SYNTHETIC-LABEL'), false, 'diagnostics expose only fixed structural tokens')
+    assert.equal(await remote.executeJavaScript('window.__highlightSent.length'), 3, 'connection checks do not send messages')
     console.log('Native highlight check passed: actual checkbox, authenticated helper/pipe, desktop/compact/labeled composers, layout delay, ambiguous/unrelated editor rejection, preserved browser focus, duplicate protection, draft preservation and disable.')
   } finally {
     await overlay.setHighlightAssist(false)

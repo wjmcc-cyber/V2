@@ -22,12 +22,15 @@ export class HighlightAssistant {
   private directory: string
   private ask: (prompt: string, stillEnabled: () => boolean) => Promise<void>
   private changed: () => void
+  private check: () => Promise<string>
 
   constructor(directory: string,
-    ask: (prompt: string, stillEnabled: () => boolean) => Promise<void>, changed: () => void) {
+    ask: (prompt: string, stillEnabled: () => boolean) => Promise<void>, changed: () => void,
+    check: () => Promise<string> = async () => 'Connected. Highlights on allowed sites will be sent to ChatGPT.') {
     this.directory = directory
     this.ask = ask
     this.changed = changed
+    this.check = check
     this.configPath = join(directory, 'highlight-bridge.json')
   }
 
@@ -89,7 +92,7 @@ export class HighlightAssistant {
           const expected = Buffer.from(this.token)
           if (!this.enabled || token.length !== expected.length || !timingSafeEqual(token, expected)) throw new Error('Highlight mode is off or the connection is no longer valid.')
           if (input.type === 'ping' && Object.keys(input).every(key => ['token', 'type'].includes(key))) {
-            result = { ok: true, message: 'Connected. Highlights on allowed sites will be sent to ChatGPT.' }
+            result = { ok: true, message: await this.check() }
           } else if (input.type === 'selection' && Object.keys(input).every(key => ['token', 'type', 'request'].includes(key))) {
             result = await this.accept(input.request)
           } else throw new Error('Invalid highlight message.')

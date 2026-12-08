@@ -2,7 +2,7 @@ import { BrowserWindow, session, shell, WebContentsView } from 'electron'
 import type { WebContents, Session } from 'electron'
 import type { ProviderState } from '../shared/desktop'
 import { CHATGPT_PARTITION, CHATGPT_URL, providerDestination, providerViewBounds, safeHttpsUrl, validateFixtureOrigin } from './provider-policy.ts'
-import { submitHighlight } from './highlight-provider.ts'
+import { highlightConnectionStatus, submitHighlight } from './highlight-provider.ts'
 
 export class ChatGPTView {
   readonly view: WebContentsView
@@ -50,6 +50,14 @@ export class ChatGPTView {
   getState(): ProviderState { return { ...this.state, popupCount: this.popups.size } }
 
   start(): void { void this.navigateHome() }
+
+  async highlightStatus(): Promise<string> {
+    if (this.disposed || this.state.status !== 'ready' || this.state.page !== 'chatgpt' ||
+      providerDestination(this.view.webContents.getURL(), this.fixtureOrigin) !== 'chatgpt') {
+      return 'Connected (adapter 3). ChatGPT is not ready in the overlay. No content was read or sent.'
+    }
+    return highlightConnectionStatus(this.view.webContents)
+  }
 
   async askHighlight(prompt: string, stillEnabled: () => boolean): Promise<void> {
     if (this.disposed || this.state.status !== 'ready' || this.state.page !== 'chatgpt' ||

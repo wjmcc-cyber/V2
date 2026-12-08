@@ -106,7 +106,7 @@ export class OverlayWindow {
       this.window.showInactive()
       this.window.moveTop()
       await this.provider.askHighlight(prompt, stillEnabled)
-    }, () => this.queuePublish())
+    }, () => this.queuePublish(), () => this.provider.highlightStatus())
     this.cog = new SettingsCog(this.window, devUrl)
     this.provider.view.webContents.on('before-input-event', (event, input) => {
       if (this.settingsOpen && input.type === 'keyDown' && input.key === 'Escape') {

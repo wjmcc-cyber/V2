@@ -17,7 +17,9 @@ test('highlight requests accept only bounded selected text and IDs, and frame it
 test('highlight mode defaults off, authenticates its local pipe, deduplicates, and revokes connections on disable', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'context-overlay-highlight-'))
   const submitted: string[] = []
-  const manager = new HighlightAssistant(directory, async prompt => { submitted.push(prompt) }, () => {})
+  let checks = 0
+  const manager = new HighlightAssistant(directory, async prompt => { submitted.push(prompt) }, () => {},
+    async () => { checks++; return 'Synthetic read-only control report.' })
   const exchange = (pipe: string, message: unknown): Promise<{ ok: boolean; message: string }> => new Promise((resolve, reject) => {
     const socket = createConnection(pipe)
     let response = ''
@@ -33,6 +35,11 @@ test('highlight mode defaults off, authenticates its local pipe, deduplicates, a
     await manager.configure(true)
     const config = JSON.parse(await readFile(join(directory, 'highlight-bridge.json'), 'utf8'))
     const request = { id: 'request-1234', text: 'What is a margin?' }
+    assert.equal((await exchange(config.pipe, { type: 'ping', token: 'wrong' })).ok, false)
+    assert.equal(checks, 0, 'unauthenticated requests do not inspect controls')
+    assert.deepEqual(await exchange(config.pipe, { type: 'ping', token: config.token }), { ok: true, message: 'Synthetic read-only control report.' })
+    assert.equal(checks, 1)
+    assert.equal(submitted.length, 0, 'read-only connection check never submits a question')
     assert.equal((await exchange(config.pipe, { type: 'selection', token: 'wrong', request })).ok, false)
     assert.equal(submitted.length, 0)
     assert.equal((await exchange(config.pipe, { type: 'selection', token: config.token, request })).ok, true)
