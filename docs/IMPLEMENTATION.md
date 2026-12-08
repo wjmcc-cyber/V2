@@ -40,3 +40,7 @@ The window opens with ChatGPT filling its client area, without the native title 
 ## Windows capture privacy revision
 
 Implemented the required default-off capture exclusion setting through Electron’s Windows API, with local persistence, typed validated IPC, actual Electron state reporting, failure/retry handling and pre-show application to the overlay and sign-in popups. The cog and provider remain native child views. The opt-in synthetic capture comparison and exact observed/untested combinations are documented in capture-compatibility.md. This revision does not implement chunk 9 or establish restricted-application compatibility.
+
+## Automatic browser-highlight questions
+
+Added a separate default-off Chrome highlight mode, independent of saved workspace auto-context preferences. A Manifest V3 helper requests site-specific access, detects completed text selections and uses a pinned-origin native messaging host plus an authenticated local named pipe. The app validates/bounds/deduplicates requests, preserves drafts and uses a guarded ChatGPT composer adapter. It raises the existing overlay without activation; no per-question overlay click is required. This is not full chunk 9: automatic workspace context and New chat remain pending. Chrome installation, website permission grants and live website verification are separate acceptance steps; see browser-highlights.md.

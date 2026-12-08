@@ -10,7 +10,7 @@ test('missing settings use defaults; concurrent saves commit complete snapshots 
   const directory = await mkdtemp(join(tmpdir(), 'context-overlay-store-'))
   const store = new WindowStore(directory)
   assert.deepEqual(await store.load(), { state: DEFAULT_STATE, error: null })
-  const last = { ...DEFAULT_STATE, captureProtection: true, shortcut: 'Ctrl+Shift+Space', opacity: 0.57, alwaysOnTop: true, bounds: { x: -800, y: 10, width: 700, height: 550 } }
+  const last = { ...DEFAULT_STATE, highlightAssist: true, captureProtection: true, shortcut: 'Ctrl+Shift+Space', opacity: 0.57, alwaysOnTop: true, bounds: { x: -800, y: 10, width: 700, height: 550 } }
   await Promise.all([store.save(DEFAULT_STATE), store.save(last)])
   assert.deepEqual(JSON.parse(await readFile(store.path, 'utf8')), last)
   assert.deepEqual((await new WindowStore(directory).load()).state, last)

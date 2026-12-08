@@ -9,11 +9,12 @@ export interface SavedWindowState {
   opacity: number
   shortcut: string
   captureProtection: boolean
+  highlightAssist: boolean
 }
 
 export const MIN_WIDTH = 480
 export const MIN_HEIGHT = 400
-export const DEFAULT_STATE: SavedWindowState = { version: 1, alwaysOnTop: false, maximized: false, opacity: 1, shortcut: DEFAULT_SHORTCUT, captureProtection: false }
+export const DEFAULT_STATE: SavedWindowState = { version: 1, alwaysOnTop: false, maximized: false, opacity: 1, shortcut: DEFAULT_SHORTCUT, captureProtection: false, highlightAssist: false }
 
 export function normalizeOpacity(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Expected finite opacity')
@@ -34,7 +35,8 @@ export function parseWindowState(value: unknown): SavedWindowState {
   const state = value as Record<string, unknown>
   if (state.version !== 1 || typeof state.alwaysOnTop !== 'boolean' ||
       typeof state.maximized !== 'boolean' || (state.bounds !== undefined && !isBounds(state.bounds)) ||
-      (state.captureProtection !== undefined && typeof state.captureProtection !== 'boolean')) {
+      (state.captureProtection !== undefined && typeof state.captureProtection !== 'boolean') ||
+      (state.highlightAssist !== undefined && typeof state.highlightAssist !== 'boolean')) {
     throw new Error('Invalid window settings')
   }
   return {
@@ -42,6 +44,7 @@ export function parseWindowState(value: unknown): SavedWindowState {
     opacity: state.opacity === undefined ? 1 : normalizeOpacity(state.opacity),
     shortcut: state.shortcut === undefined ? DEFAULT_SHORTCUT : parseShortcut(state.shortcut),
     captureProtection: state.captureProtection === undefined ? false : state.captureProtection as boolean,
+    highlightAssist: state.highlightAssist === undefined ? false : state.highlightAssist as boolean,
     ...(state.bounds ? { bounds: { ...state.bounds as Bounds } } : {})
   }
 }

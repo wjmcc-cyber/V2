@@ -10,6 +10,7 @@ function App(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [captureBusy, setCaptureBusy] = useState(false)
+  const [highlightBusy, setHighlightBusy] = useState(false)
   const [shortcutDraft, setShortcutDraft] = useState('Ctrl+L')
   const [shortcutBusy, setShortcutBusy] = useState(false)
   const [shortcutInputError, setShortcutInputError] = useState<string | null>(null)
@@ -146,6 +147,22 @@ function App(): React.JSX.Element {
           <output htmlFor="opacity">{Math.round((windowState?.opacity ?? 1) * 100)}%</output>
           <button type="button" disabled={!windowState} onClick={() => changeOpacity(100)}>Reset to 100%</button>
         </div>
+        <section className="capture-settings" aria-label="Automatic highlighted-text questions">
+          <label htmlFor="highlight-assist">
+            <input id="highlight-assist" type="checkbox" checked={windowState?.highlightAssist.enabled ?? false}
+              disabled={!windowState || highlightBusy} onChange={event => {
+                const enabled = event.currentTarget.checked
+                setHighlightBusy(true)
+                void window.contextOverlay.setHighlightAssist(enabled).catch(() => setError('Highlight mode could not be changed.'))
+                  .finally(() => setHighlightBusy(false))
+              }} />
+            Automatically ask ChatGPT about browser highlights
+          </label>
+          <p>When enabled, completed page-text highlights on sites you allow in the Chrome helper are sent automatically to your current ChatGPT conversation. No per-question overlay click is needed. Existing drafts are preserved.</p>
+          <p>One-time Chrome helper setup is required. Use Always on top to keep answers visible while working in another tab. Turning this off stops new requests; messages already sent remain in ChatGPT.</p>
+          <p role="status">{windowState?.highlightAssist.status || 'Loading highlight preferences…'}</p>
+          {windowState?.highlightAssist.error && <p role="alert">{windowState.highlightAssist.error}</p>}
+        </section>
         <section className="capture-settings" aria-label="Screen-capture privacy">
           <label htmlFor="capture-protection">
             <input id="capture-protection" type="checkbox" checked={windowState?.capturePrivacy.requested ?? false}

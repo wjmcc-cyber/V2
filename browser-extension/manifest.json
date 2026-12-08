@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Context Overlay Highlights",
+  "version": "0.1.0",
+  "description": "Send completed text highlights from sites you allow to your local Context Overlay app.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAphQztkzoq3xz414qr8oYK8t0ybrYCpNBIlRT9JzhLhM81/8ABG2RZtWx9FAcVMHtDAMRKs9g8XYTUTuej+vQIbPq/rAvv6qThHPP/CuBwsuqZB11DUyQR0hv/f5gzIVPj3dR+8Si6+vgMd0wdGZnOv8YYXCvxpZu+DKRwFRL1PHDHhTvlorZFW7DetS3NsJQs1cEtd0rWeCafj+J38UJd370ltgQH8uE/AhGbt03lNkyARD5CZWtzWQjc3FKf5s5v8SGv4Ay1zGv7ebHXyBIjV1qIQWsBVxkNcu+MOZSI1G1gGgGMwjUH9cFzV8r7FFTgALzIdyQzgENGRRpHVCJrwIDAQAB",
+  "permissions": [
+    "storage",
+    "scripting",
+    "nativeMessaging",
+    "activeTab"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Context Overlay Highlights"
+  },
+  "incognito": "not_allowed"
+}

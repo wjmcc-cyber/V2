@@ -15,10 +15,11 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "test": "node --test tests/*.test.ts",
+    "test": "node --test tests/*.test.ts tests/*.test.mjs",
     "build": "npm run typecheck && electron-vite build",
     "dist:win": "npm run build && electron-builder --win nsis --x64",
     "test:smoke": "node scripts/smoke.mjs",
+    "test:highlights": "node scripts/smoke.mjs --highlights-only",
     "probe:chatgpt": "node scripts/smoke.mjs --live",
     "probe:capture": "node scripts/smoke.mjs --capture"
   },

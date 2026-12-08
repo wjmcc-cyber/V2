@@ -430,6 +430,11 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
   const expectedPath = join(app.getPath('userData'), 'smoke-expected.json')
   const area = screen.getPrimaryDisplay().workArea
   await until(() => window.isVisible(), 'native window visible')
+  if (phase === 'highlights') {
+    const { checkHighlights } = await import('./highlight-smoke.ts')
+    await checkHighlights(overlay)
+    return false
+  }
   if (phase === 'live') {
     const deadline = Date.now() + 40_000
     while (overlay.provider.getState().status === 'loading' && Date.now() < deadline) {
@@ -567,10 +572,13 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     await checkProviderGeometry(overlay)
     await overlay.persist()
     assert.equal(overlay.getState().storageError, null)
+    await overlay.setHighlightAssist(true)
     await writeFile(expectedPath, JSON.stringify(window.getNormalBounds()), 'utf8')
     console.log('Desktop write check passed: native pin, validated IPC, tray hide/show, close-to-tray, minimize/restore, maximize and saved bounds.')
   } else if (phase === 'restore') {
     const expected = JSON.parse(await readFile(expectedPath, 'utf8'))
+    assert.equal(overlay.highlights.state().enabled, true, 'highlight mode restored at startup')
+    await overlay.setHighlightAssist(false)
     await until(() => window.isMaximized(), 'native window maximizes')
     assert.ok(Object.entries(window.getNormalBounds()).every(([key, value]) => Math.abs(value - expected[key]) <= 1), 'Bounds survive a new process within display rounding')
     assert.equal(window.isAlwaysOnTop(), true, 'Always on top survives a new process')

@@ -49,7 +49,7 @@ export function WorkspacePanel({ workspace, state, receive }: Props): React.JSX.
       <label htmlFor="workspace-notes">Reference notes</label>
       <textarea id="workspace-notes" rows={5} maxLength={100_000} value={notes}
         onChange={event => { setNotes(event.currentTarget.value); edit({ notes: event.currentTarget.value }) }} />
-      <p className="workspace-hint">Saved locally. This app sends nothing automatically; use Preview context for manual transfer.</p>
+      <p className="workspace-hint">Saved locally. Workspace context is not sent automatically; use Preview context for manual transfer.</p>
       <ContextPanel workspaceId={workspace.id} revision={state.revision} />
       <h3>Future context preferences</h3>
       <label className="workspace-check"><input id="workspace-auto-load" type="checkbox" checked={workspace.autoLoadContext}

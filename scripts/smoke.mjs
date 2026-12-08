@@ -13,6 +13,7 @@ const require = createRequire(import.meta.url)
 const electron = require('electron')
 const live = process.argv.includes('--live')
 const capture = process.argv.includes('--capture')
+const highlights = process.argv.includes('--highlights-only')
 const directory = await mkdtemp(join(tmpdir(), 'context-overlay-smoke-'))
 const server = createServer((request, response) => {
   if (request.url === '/blocked') {
@@ -55,6 +56,9 @@ try {
     await run('live')
   } else if (capture) {
     await run('capture')
+  } else if (highlights) {
+    await writeFile(join(directory, 'window.json'), JSON.stringify({ version: 1, alwaysOnTop: false, maximized: false, shortcut: 'Ctrl+Alt+Shift+F10' }))
+    await run('highlights')
   } else {
   const sources = join(directory, 'source-fixtures')
   await mkdir(sources)
@@ -69,6 +73,7 @@ try {
     version: 1, alwaysOnTop: false, maximized: false, opacity: 1, shortcut: 'Ctrl+Alt+Shift+F10'
   }))
   await run('imports')
+  await run('highlights')
   await run('context')
   await run('workspaces')
   await run('write')
@@ -82,7 +87,7 @@ try {
   await writeFile(join(directory, 'workspaces.json'), '{corrupt workspace')
   await run('corrupt')
   if (await readFile(join(directory, 'workspaces.json'), 'utf8') !== '{corrupt workspace') throw new Error('Corrupt workspace data was overwritten')
-  log('All seven native Windows lifecycle checks passed.')
+  log('All eight native Windows lifecycle checks passed.')
   }
 } finally {
   await new Promise(resolve => server.close(resolve))

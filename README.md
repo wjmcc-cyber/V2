@@ -4,7 +4,7 @@ A personal Windows desktop app for ChatGPT and reusable project context.
 
 ## Current status
 
-Chunks 1–8 of 10 are implemented: the floating desktop window embeds ChatGPT with a persistent session, native opacity, a configurable global shortcut, locally saved workspaces, bounded local imports and manual context preview/copy. Manual account sign-in and continued recognition after a process restart were verified on Windows on December 6, 2026, for the tested account. Provider restrictions and session expiry still apply. Automatic preparation/submission and New chat automation remain for chunk 9.
+Chunks 1–8 of 10 are implemented: the floating desktop window embeds ChatGPT with a persistent session, native opacity, a configurable global shortcut, locally saved workspaces, bounded local imports and manual context preview/copy. Manual account sign-in and continued recognition after a process restart were verified on Windows on December 6, 2026, for the tested account. Provider restrictions and session expiry still apply. Workspace automatic preparation/submission and New chat automation remain for chunk 9. An additional opt-in Chrome highlight helper supports automatic selected-text questions; its one-time setup and verification limits are described below.
 
 **ChatGPT only:** sign into the embedded website using your existing account. There are no other providers, custom provider URLs, API keys, included subscriptions, backend services, app telemetry or app analytics. ChatGPT's website connects directly to OpenAI and its services and follows their own data practices.
 
@@ -65,6 +65,10 @@ npm.cmd run dist:win
 
 After a build, `npm.cmd run probe:chatgpt` optionally loads the real site in a fresh anonymous test profile. It records sanitized loading/security metadata and an anonymous-page image in ignored `.runtime/`, then removes its test profile. Do not sign into this disposable probe; use the normal app for account verification. Internet access is required for this probe, and it is deliberately excluded from CI.
 
+## Questions from Chrome highlights
+
+The optional Chrome helper can send a completed text highlight to the current ChatGPT conversation and show the overlay without requesting focus. It requires one-time Windows helper registration, an unpacked Chrome extension, app-mode enablement and site-by-site permission. No per-question overlay click is required afterward. It defaults off, preserves existing drafts, and does not queue/retry failed questions automatically. See [setup, behavior and verification limits](docs/browser-highlights.md). Do not call the installed workflow verified until Chrome setup and a live end-to-end check have been completed.
+
 ## Screen-capture privacy
 
 Open the white cog and use **Exclude overlay from supported screen captures**. It defaults to off and saves locally. This requests Windows capture exclusion for the overlay and app-created sign-in windows; support varies by capture tool and is not a security guarantee. See [observations and limitations](docs/capture-compatibility.md). After building, `npm.cmd run probe:capture` runs an opt-in synthetic screen-capture comparison in a disposable profile. It saves only sample-window crops in ignored `.runtime/capture-privacy`.
@@ -122,7 +126,7 @@ Choose a workspace in the toolbar and select **Edit workspaces**. The editor sit
 - **Personal** is created on first launch. Use **New workspace name → Create workspace** to add another, or **Workspace name → Rename** to change a name. Names are unique, case-insensitive, and limited to 80 characters; the maximum is 50 workspaces.
 - Instructions (up to 50,000 characters), reference notes (up to 100,000 characters) and future context preferences save locally as you type. Rename and Create require their buttons. The selected workspace is saved too. Check **Saved on this computer** before relying on a saved edit.
 - **Delete workspace…** opens a confirmation with Cancel. The last workspace cannot be deleted. Deletion removes that workspace's record and cleans its unshared imported copies after metadata is saved. It does not delete ChatGPT conversations, source files or other workspaces. If saving/cleanup fails, copies are retained and a notice explains the result.
-- Automatic preparation and submission preferences are stored but inactive until chunk 9; both start off. Manual Preview context and Copy context are available. The app does not automatically insert, attach or send anything to ChatGPT. Imported files remain local references until you use the provider's own attachment flow.
+- Automatic preparation and submission preferences are stored but inactive until chunk 9; both start off. Manual Preview context and Copy context are available. Workspace context is not automatically inserted, attached or sent. The separate opt-in Chrome highlight mode can submit selected-text questions. Imported files remain local references until you use the provider's own attachment flow.
 
 Data is saved to `%APPDATA%\Context Overlay\workspaces.json`, outside Git, using serialized same-directory temporary writes and atomic replacement. The file is limited to 8 MiB. Attachment references use opaque IDs and validated metadata, not renderer-supplied filesystem paths.
 

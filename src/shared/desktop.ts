@@ -1,6 +1,7 @@
 import type { WorkspaceEdit, WorkspaceState } from './workspaces'
 import type { ImportBatchResult, ImportPreview } from './imports'
 import type { ContextCopyResult, ContextPreview } from './context'
+import type { HighlightState } from './selection'
 
 export interface DesktopInfo {
   readonly appName: 'Context Overlay'
@@ -9,6 +10,7 @@ export interface DesktopInfo {
   setAlwaysOnTop(value: boolean): Promise<DesktopWindowState>
   setOpacity(value: number): Promise<DesktopWindowState>
   setCaptureProtection(value: boolean): Promise<DesktopWindowState>
+  setHighlightAssist(value: boolean): Promise<void>
   setShortcut(value: string): Promise<DesktopWindowState>
   hideWindow(): Promise<void>
   setSettingsOpen(open: boolean): Promise<void>
@@ -60,6 +62,7 @@ export interface CapturePrivacyState {
 }
 
 export interface DesktopWindowState {
+  highlightAssist: HighlightState
   capturePrivacy: CapturePrivacyState
   settingsOpen: boolean
   maximized: boolean
