@@ -12,6 +12,7 @@ import { fixturePdf, fixturePng } from '../tests/import-fixtures.ts'
 const require = createRequire(import.meta.url)
 const electron = require('electron')
 const live = process.argv.includes('--live')
+const capture = process.argv.includes('--capture')
 const directory = await mkdtemp(join(tmpdir(), 'context-overlay-smoke-'))
 const server = createServer((request, response) => {
   if (request.url === '/blocked') {
@@ -52,6 +53,8 @@ async function run(phase) {
 try {
   if (live) {
     await run('live')
+  } else if (capture) {
+    await run('capture')
   } else {
   const sources = join(directory, 'source-fixtures')
   await mkdir(sources)

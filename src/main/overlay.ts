@@ -15,6 +15,7 @@ import { FileImports } from './file-imports.ts'
 import { workspaceId } from './workspace-policy.ts'
 import { ContextService } from './context-service.ts'
 import { SettingsCog } from './settings-cog.ts'
+import { CapturePrivacy } from './capture-privacy.ts'
 
 export class OverlayWindow {
   readonly window: BrowserWindow
@@ -24,6 +25,7 @@ export class OverlayWindow {
   readonly imports: FileImports
   readonly context: ContextService
   readonly cog: SettingsCog
+  readonly capturePrivacy: CapturePrivacy
   private settingsOpen = false
   tray: Tray | null = null
   trayMenu: Menu | null = null
@@ -42,6 +44,7 @@ export class OverlayWindow {
     this.context = new ContextService(workspaces, this.imports, text => clipboard.writeText(text))
     this.storageError = null
     this.loadWarning = error
+    this.capturePrivacy = new CapturePrivacy(saved.captureProtection)
     const bounds = fitWindowBounds(saved.bounds, this.workAreas())
     const devUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined
     if (devUrl && new URL(devUrl).origin !== 'http://127.0.0.1:5173') throw new Error('Unexpected development URL')
@@ -57,6 +60,7 @@ export class OverlayWindow {
       }
     })
     this.restoreNormalBounds(bounds)
+    this.capturePrivacy.track(this.window)
     this.window.setMenu(null)
     this.window.setOpacity(saved.opacity)
     this.shortcut = new OverlayShortcut(globalShortcut, saved.shortcut, () => this.toggle())
@@ -90,7 +94,7 @@ export class OverlayWindow {
     this.provider = new ChatGPTView(this.window, state => {
       if (!this.window.webContents.isDestroyed()) this.window.webContents.send('provider:state-changed', state)
       this.updateCog()
-    }, fixtureOrigin)
+    }, fixtureOrigin, popup => { this.capturePrivacy.track(popup); this.queuePublish() })
     this.cog = new SettingsCog(this.window, devUrl)
     this.provider.view.webContents.on('before-input-event', (event, input) => {
       if (this.settingsOpen && input.type === 'keyDown' && input.key === 'Escape') {
@@ -116,6 +120,7 @@ export class OverlayWindow {
 
   getState(): DesktopWindowState {
     return {
+      capturePrivacy: this.capturePrivacy.state(this.window),
       settingsOpen: this.settingsOpen, maximized: this.window.isMaximized(),
       alwaysOnTop: this.window.isAlwaysOnTop(), visible: this.window.isVisible(),
       opacity: this.window.getOpacity(),
@@ -140,7 +145,8 @@ export class OverlayWindow {
     const provider = this.provider?.getState()
     const workspace = this.workspaces.getState()
     return { open: this.settingsOpen, attention: Boolean(provider?.status === 'failed' || provider?.signInWarning ||
-      provider?.pendingExternalHost || workspace.error || this.storageError || this.loadWarning || this.shortcut.error) }
+      provider?.pendingExternalHost || workspace.error || this.storageError || this.loadWarning || this.shortcut.error ||
+      this.capturePrivacy.state(this.window).error) }
   }
 
   private updateCog(): void { this.cog?.update(this.cogState()) }
@@ -182,6 +188,12 @@ export class OverlayWindow {
     return this.getState()
   }
 
+  async setCaptureProtection(value: unknown): Promise<DesktopWindowState> {
+    this.capturePrivacy.set(value)
+    await this.persist()
+    return this.getState()
+  }
+
   async persist(): Promise<void> {
     clearTimeout(this.timer)
     if (this.window.isDestroyed()) return
@@ -189,7 +201,8 @@ export class OverlayWindow {
       const snapshot: SavedWindowState = {
         version: 1, bounds: this.window.getNormalBounds(),
         alwaysOnTop: this.window.isAlwaysOnTop(), maximized: this.window.isMaximized(),
-        opacity: this.window.getOpacity(), shortcut: this.shortcut.preferred
+        opacity: this.window.getOpacity(), shortcut: this.shortcut.preferred,
+        captureProtection: this.capturePrivacy.requested
       }
       await this.store.save(snapshot)
       this.storageError = null
@@ -337,6 +350,11 @@ export class OverlayWindow {
       trusted(event)
       if (args.length !== 1) throw new Error('Expected one opacity value')
       return this.setOpacity(args[0])
+    })
+    ipcMain.handle('window:set-capture-protection', (event, ...args: unknown[]) => {
+      trusted(event)
+      if (args.length !== 1) throw new Error('Expected one boolean')
+      return this.setCaptureProtection(args[0])
     })
     ipcMain.handle('window:set-shortcut', (event, ...args: unknown[]) => {
       trusted(event)

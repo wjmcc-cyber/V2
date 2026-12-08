@@ -74,6 +74,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .context-manual-files h4 { font-size: 12px; margin-bottom: 5px; }
 .workspace-panel #combined-context { max-height: 340px; min-height: 160px; white-space: pre-wrap; }
 .context-copied { color: #9bdecc; line-height: 1.6; }
+.capture-settings { padding: 12px 16px; border-bottom: 1px solid #29343e; font-size: 12px; line-height: 1.6; }
+.capture-settings label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.capture-settings input { margin-top: 3px; accent-color: #9bdecc; }
+.capture-settings p { margin: 8px 0 0; color: #adbdc7; }
+.capture-settings [role="alert"] p { color: #ffcfaa; }
 
 /* ChatGPT occupies the whole client area until settings are requested. */
 .settings-panel { width: 420px; flex: 0 0 420px; height: 100vh; overflow: auto; background: #101820; border-left: 1px solid #29343e; }

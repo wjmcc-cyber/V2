@@ -111,6 +111,35 @@ async function checkShortcut(overlay: OverlayWindow): Promise<void> {
   console.log('Shortcut check passed: native registration, show/hide/focus, minimized recovery, page preservation, conflict retention and settings form replacement.')
 }
 
+async function checkCapturePrivacy(overlay: OverlayWindow): Promise<void> {
+  const execute = (code: string): Promise<unknown> => overlay.window.webContents.executeJavaScript(code)
+  const remoteId = overlay.provider.view.webContents.id
+  for (const opacity of [0.2, 0.5, 1]) {
+    await execute(`window.contextOverlay.setOpacity(${opacity})`)
+    for (const enabled of [true, false]) {
+      await until(async () => await execute("!document.querySelector('#capture-protection').disabled") === true, 'capture toggle ready')
+      await execute("document.querySelector('#capture-protection').click()")
+      await until(() => overlay.window.isContentProtected() === enabled, 'native content protection matches toggle')
+      await until(async () => await execute("document.querySelector('#capture-protection').checked") === enabled, 'capture toggle state')
+      assert.equal(overlay.getState().capturePrivacy.error, null)
+      overlay.hide()
+      clickTray(overlay, 'toggle')
+      await until(() => overlay.window.isVisible(), 'privacy show/hide')
+      assert.equal(overlay.window.isContentProtected(), enabled)
+      assert.equal(overlay.provider.view.webContents.id, remoteId)
+      await checkProviderGeometry(overlay)
+    }
+  }
+  assert.equal(await execute("window.contextOverlay.setCaptureProtection('true').then(() => false, () => true)"), true)
+  await execute('window.contextOverlay.setCaptureProtection(true)')
+  overlay.hide()
+  clickTray(overlay, 'restore-opacity')
+  await until(() => overlay.window.isVisible() && overlay.window.getOpacity() === 1, 'privacy tray opacity recovery')
+  assert.equal(overlay.window.isContentProtected(), true)
+  await execute('window.contextOverlay.setOpacity(0.5)')
+  console.log('Native capture setting check passed: actual checkbox/IPC, 20/50/100% opacity, view preservation, hide/show and tray recovery. Capture output is tested separately.')
+}
+
 async function checkWorkspaces(overlay: OverlayWindow): Promise<void> {
   const window = overlay.window
   const execute = (code: string): Promise<unknown> => window.webContents.executeJavaScript(code)
@@ -333,10 +362,30 @@ async function checkProvider(overlay: OverlayWindow, phase: string): Promise<voi
     const popup = [...provider.popups][0]
     await until(() => popup.webContents.getURL().endsWith('/popup') && !popup.webContents.isLoading(), 'popup loaded')
     assert.equal(popup.webContents.session, provider.browserSession)
-    await until(() => app.getAppMetrics().some(metric => metric.pid === popup.webContents.getOSProcessId() && metric.sandboxed === true), 'popup OS sandbox')
-    assert.equal(await popup.webContents.executeJavaScript('typeof require'), 'undefined')
-    assert.equal(await popup.webContents.executeJavaScript('typeof window.contextOverlay'), 'undefined')
+    assert.equal(popup.isContentProtected(), false)
+    await local.executeJavaScript('window.contextOverlay.setCaptureProtection(true)')
+    assert.equal(popup.isContentProtected(), true)
     popup.close()
+    await until(() => provider.popups.size === 0, 'first synthetic popup closed')
+    let protectedBeforeShow = false
+    app.once('browser-window-created', (_event, created) => {
+      created.once('show', () => { protectedBeforeShow = created.isContentProtected() })
+    })
+    await remote.executeJavaScript("document.getElementById('popup').click()", true)
+    await until(() => provider.popups.size === 1, 'new protected popup')
+    const protectedPopup = [...provider.popups][0]
+    assert.equal(protectedPopup.isContentProtected(), true, 'new popup inherits saved privacy before showing')
+    assert.equal(protectedBeforeShow, true, 'privacy was already applied at first show')
+    protectedPopup.close()
+    await until(() => provider.popups.size === 0, 'protected popup closed')
+    await local.executeJavaScript('window.contextOverlay.setCaptureProtection(false)')
+    await remote.executeJavaScript("document.getElementById('popup').click()", true)
+    await until(() => provider.popups.size === 1, 'replacement isolation-test popup')
+    const isolationPopup = [...provider.popups][0]
+    await until(() => app.getAppMetrics().some(metric => metric.pid === isolationPopup.webContents.getOSProcessId() && metric.sandboxed === true), 'popup OS sandbox')
+    assert.equal(await isolationPopup.webContents.executeJavaScript('typeof require'), 'undefined')
+    assert.equal(await isolationPopup.webContents.executeJavaScript('typeof window.contextOverlay'), 'undefined')
+    isolationPopup.close()
     await until(() => provider.popups.size === 0, 'popup closed')
 
     await remote.executeJavaScript("document.getElementById('external').click()", true)
@@ -406,6 +455,12 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     return false
   }
   await checkProvider(overlay, phase)
+  assert.equal(overlay.window.isContentProtected(), phase === 'restore', 'capture privacy restored at startup; old settings default off')
+  if (phase === 'capture') {
+    const { captureProbe } = await import('./capture-probe.ts')
+    await captureProbe(overlay)
+    return false
+  }
   assert.equal(overlay.getState().settingsOpen, false)
   assert.equal(await execute("document.querySelector('footer') === null && document.querySelector('header') === null"), true)
   const initialProvider = overlay.provider.view.webContents.id
@@ -450,6 +505,7 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     await until(async () => await execute("document.querySelector('button[aria-label=\"Always on top\"]')?.disabled") === false, 'initial toolbar enabled')
     await checkOpacity(overlay)
     await checkShortcut(overlay)
+    await checkCapturePrivacy(overlay)
     const savedWorkspace = overlay.workspaces.getState().data
     const importedOwner = savedWorkspace.workspaces.find(item => item.attachments.some(file => file.name === 'local.pdf'))
     const importedPdf = importedOwner?.attachments.find(file => file.name === 'local.pdf')

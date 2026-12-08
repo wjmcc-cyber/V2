@@ -11,6 +11,7 @@ export class ChatGPTView {
   private homeUrl: string
   private fixtureOrigin: string | undefined
   private changed: (state: ProviderState) => void
+  private preparePopup: (popup: BrowserWindow) => void
   private pendingLink: string | null = null
   private layoutReady = false
   private disposed = false
@@ -21,9 +22,11 @@ export class ChatGPTView {
     message: 'Connecting to ChatGPT…', pendingExternalHost: null, popupCount: 0, signInWarning: null
   }
 
-  constructor(parent: BrowserWindow, changed: (state: ProviderState) => void, fixtureOrigin?: string) {
+  constructor(parent: BrowserWindow, changed: (state: ProviderState) => void, fixtureOrigin?: string,
+    preparePopup: (popup: BrowserWindow) => void = () => {}) {
     this.parent = parent
     this.changed = changed
+    this.preparePopup = preparePopup
     this.fixtureOrigin = fixtureOrigin ? validateFixtureOrigin(fixtureOrigin) : undefined
     this.homeUrl = this.fixtureOrigin ? `${this.fixtureOrigin}/` : CHATGPT_URL
     this.browserSession = session.fromPartition(CHATGPT_PARTITION)
@@ -179,7 +182,7 @@ export class ChatGPTView {
       }
       return { action: 'allow', overrideBrowserWindowOptions: {
         parent: this.parent, width: 520, height: 720, minWidth: 400, minHeight: 400,
-        autoHideMenuBar: true,
+        autoHideMenuBar: true, show: false,
         webPreferences: {
           session: this.browserSession, preload: undefined,
           nodeIntegration: false, nodeIntegrationInSubFrames: false,
@@ -189,6 +192,7 @@ export class ChatGPTView {
       } }
     })
     contents.on('did-create-window', popup => {
+      this.preparePopup(popup) // Apply the saved privacy flag before first showing it.
       this.popups.add(popup)
       popup.setMenu(null)
       this.guardContents(popup.webContents)
@@ -203,6 +207,7 @@ export class ChatGPTView {
         this.update({ popupCount: this.popups.size })
       })
       this.update({ popupCount: this.popups.size })
+      popup.show()
     })
   }
 

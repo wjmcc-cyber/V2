@@ -65,6 +65,10 @@ npm.cmd run dist:win
 
 After a build, `npm.cmd run probe:chatgpt` optionally loads the real site in a fresh anonymous test profile. It records sanitized loading/security metadata and an anonymous-page image in ignored `.runtime/`, then removes its test profile. Do not sign into this disposable probe; use the normal app for account verification. Internet access is required for this probe, and it is deliberately excluded from CI.
 
+## Screen-capture privacy
+
+Open the white cog and use **Exclude overlay from supported screen captures**. It defaults to off and saves locally. This requests Windows capture exclusion for the overlay and app-created sign-in windows; support varies by capture tool and is not a security guarantee. See [observations and limitations](docs/capture-compatibility.md). After building, `npm.cmd run probe:capture` runs an opt-in synthetic screen-capture comparison in a disposable profile. It saves only sample-window crops in ignored `.runtime/capture-privacy`.
+
 ## ChatGPT sign-in and browser behavior
 
 1. Launch the normal app using `npm.cmd run dev` or `npm.cmd start`.

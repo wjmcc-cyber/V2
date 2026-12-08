@@ -19,7 +19,8 @@
     "build": "npm run typecheck && electron-vite build",
     "dist:win": "npm run build && electron-builder --win nsis --x64",
     "test:smoke": "node scripts/smoke.mjs",
-    "probe:chatgpt": "node scripts/smoke.mjs --live"
+    "probe:chatgpt": "node scripts/smoke.mjs --live",
+    "probe:capture": "node scripts/smoke.mjs --capture"
   },
   "dependencies": {
     "pdfjs-dist": "6.5.438",

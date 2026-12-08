@@ -36,3 +36,7 @@
 ## Compact window revision
 
 The window opens with ChatGPT filling its client area, without the native title bar, app heading, persistent toolbar or footer. A white cog opens a scrollable Settings panel containing the existing controls and explicit window actions. At narrow sizes settings temporarily replace the chat; closing settings restores its native view without reloading. Drag the Settings heading to move the window. The cog is a separate sandboxed local native view whose bridge exposes only settings state/toggling.
+
+## Windows capture privacy revision
+
+Implemented the required default-off capture exclusion setting through Electron’s Windows API, with local persistence, typed validated IPC, actual Electron state reporting, failure/retry handling and pre-show application to the overlay and sign-in popups. The cog and provider remain native child views. The opt-in synthetic capture comparison and exact observed/untested combinations are documented in capture-compatibility.md. This revision does not implement chunk 9 or establish restricted-application compatibility.

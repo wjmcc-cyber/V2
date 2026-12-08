@@ -8,6 +8,7 @@ export interface DesktopInfo {
   getWindowState(): Promise<DesktopWindowState>
   setAlwaysOnTop(value: boolean): Promise<DesktopWindowState>
   setOpacity(value: number): Promise<DesktopWindowState>
+  setCaptureProtection(value: boolean): Promise<DesktopWindowState>
   setShortcut(value: string): Promise<DesktopWindowState>
   hideWindow(): Promise<void>
   setSettingsOpen(open: boolean): Promise<void>
@@ -52,7 +53,14 @@ export interface ProviderState {
   signInWarning: string | null
 }
 
+export interface CapturePrivacyState {
+  requested: boolean
+  enabled: boolean
+  error: string | null
+}
+
 export interface DesktopWindowState {
+  capturePrivacy: CapturePrivacyState
   settingsOpen: boolean
   maximized: boolean
   shortcut: string

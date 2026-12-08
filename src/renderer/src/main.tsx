@@ -9,6 +9,7 @@ function App(): React.JSX.Element {
   const [windowState, setWindowState] = useState<DesktopWindowState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [captureBusy, setCaptureBusy] = useState(false)
   const [shortcutDraft, setShortcutDraft] = useState('Ctrl+L')
   const [shortcutBusy, setShortcutBusy] = useState(false)
   const [shortcutInputError, setShortcutInputError] = useState<string | null>(null)
@@ -82,6 +83,13 @@ function App(): React.JSX.Element {
       .catch(() => setError('Opacity could not be changed. Please try again.'))
   }
 
+  async function changeCaptureProtection(enabled: boolean): Promise<void> {
+    setCaptureBusy(true)
+    try { await window.contextOverlay.setCaptureProtection(enabled); setError(null) }
+    catch { setError('Capture privacy could not be changed. Please retry.') }
+    finally { setCaptureBusy(false) }
+  }
+
   async function saveShortcut(value: string): Promise<void> {
     setShortcutBusy(true)
     setShortcutInputError(null)
@@ -138,6 +146,20 @@ function App(): React.JSX.Element {
           <output htmlFor="opacity">{Math.round((windowState?.opacity ?? 1) * 100)}%</output>
           <button type="button" disabled={!windowState} onClick={() => changeOpacity(100)}>Reset to 100%</button>
         </div>
+        <section className="capture-settings" aria-label="Screen-capture privacy">
+          <label htmlFor="capture-protection">
+            <input id="capture-protection" type="checkbox" checked={windowState?.capturePrivacy.requested ?? false}
+              disabled={!windowState || captureBusy} aria-describedby="capture-help capture-state"
+              onChange={event => { void changeCaptureProtection(event.currentTarget.checked) }} />
+            Exclude overlay from supported screen captures
+          </label>
+          <p id="capture-state" role="status">Electron setting for overlay: <strong>{windowState?.capturePrivacy.enabled ? 'On' : 'Off'}</strong></p>
+          <p id="capture-help">Windows capture privacy is best effort. Keep using the overlay on your own screen; supported capture tools may exclude it. This is not a security guarantee, does not stop a camera, and does not establish compatibility with restricted apps. External browser windows and native dialogs are outside this setting.</p>
+          {windowState?.capturePrivacy.error && <div role="alert">
+            <p>{windowState.capturePrivacy.error}</p>
+            <button type="button" disabled={captureBusy} onClick={() => { void changeCaptureProtection(windowState.capturePrivacy.requested) }}>Retry capture setting</button>
+          </div>}
+        </section>
         <details className="shortcut-settings">
           <summary>Keyboard shortcut: {windowState?.activeShortcut || 'unavailable'}</summary>
           <form onSubmit={event => { event.preventDefault(); void saveShortcut(shortcutDraft) }}>

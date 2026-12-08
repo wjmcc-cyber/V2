@@ -7,6 +7,7 @@ const desktopInfo: DesktopInfo = Object.freeze({
   getWindowState: () => ipcRenderer.invoke('window:get-state'),
   setAlwaysOnTop: (value: boolean) => ipcRenderer.invoke('window:set-always-on-top', value),
   setOpacity: (value: number) => ipcRenderer.invoke('window:set-opacity', value),
+  setCaptureProtection: (value: boolean) => ipcRenderer.invoke('window:set-capture-protection', value),
   setShortcut: (value: string) => ipcRenderer.invoke('window:set-shortcut', value),
   hideWindow: () => ipcRenderer.invoke('window:hide'),
   setSettingsOpen: (open: boolean) => ipcRenderer.invoke('window:settings', open),
