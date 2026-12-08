@@ -544,6 +544,17 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     assert.equal(rejected, true, 'Invalid IPC value rejected')
     assert.equal(window.isAlwaysOnTop(), true)
 
+    // A native window-state change must not rewrite the user's saved choice.
+    window.setAlwaysOnTop(false)
+    assert.equal(overlay.getState().alwaysOnTop, true)
+    assert.equal(overlay.getState().alwaysOnTopActive, false)
+    assert.ok(overlay.getState().alwaysOnTopError)
+    await overlay.persist()
+    assert.equal(JSON.parse(await readFile(join(app.getPath('userData'), 'window.json'), 'utf8')).alwaysOnTop, true)
+    assert.equal(overlay.trayMenu?.getMenuItemById('always-on-top')?.checked, true)
+    assert.equal(window.isAlwaysOnTop(), false, 'saved preference does not override the native reset')
+    await overlay.setAlwaysOnTop(true) // Explicit request restores the synthetic test window.
+
     const originalContents = window.webContents.id
     const originalProvider = overlay.provider.view.webContents.id
     await overlay.provider.view.webContents.executeJavaScript("window.__remoteSmokeMarker = 'page-preserved'")

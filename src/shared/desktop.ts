@@ -76,6 +76,8 @@ export interface DesktopWindowState {
   shortcutError: string | null
   opacity: number
   alwaysOnTop: boolean
+  alwaysOnTopActive: boolean
+  alwaysOnTopError: string | null
   visible: boolean
   closeToTray: boolean
   storageError: string | null

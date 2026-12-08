@@ -43,13 +43,15 @@ export function WindowsReadingPanel({ state }: { state: WindowsAssistState | und
       {app.name} <button type="button" disabled={busy} aria-label={`Remove ${app.name} permission`}
         onClick={() => { void change({ apps: state.apps.filter(item => item.path !== app.path) }) }}>Remove</button>
     </p>)}
-    <label htmlFor="windows-reading-enabled"><input id="windows-reading-enabled" type="checkbox" disabled={busy || !state || !state.apps.length}
+    <label htmlFor="windows-reading-enabled"><input id="windows-reading-enabled" type="checkbox" disabled={busy || !state}
       checked={state?.enabled ?? false} onChange={event => { void change({ enabled: event.currentTarget.checked }) }} /> Automatically answer selections in allowed apps</label>
     <label htmlFor="windows-ocr-enabled"><input id="windows-ocr-enabled" type="checkbox" disabled={busy || !state}
       checked={state?.ocr ?? false} onChange={event => { void change({ ocr: event.currentTarget.checked }) }} /> Enable active-window OCR with Ctrl+Alt+O</label>
     <p>OCR runs locally and sends the recognized text from the active allowed app window to ChatGPT. Press the shortcut while staying in that app. Images are not saved or uploaded. An app permission covers all of its windows; allow only apps whose selected text you want to share.</p>
     <p>Windows must expose the selection or allow window capture. Password selections are excluded. Unsupported or protected windows may not be readable.</p>
+    <p>Your enabled preferences stay saved until you turn them off. A reader error does not uncheck either option.</p>
     <p role="status">{state?.status || 'Loading Windows reading preferences…'}{state?.activeApp ? ` Active allowed app: ${state.activeApp}.` : ''}{state?.ocrShortcut ? ` OCR shortcut: ${state.ocrShortcut}.` : ''}</p>
     {(error || state?.error) && <p role="alert">{error || state?.error}</p>}
+    {state?.enabled && !state.running && state.apps.length > 0 && <button type="button" disabled={busy} onClick={() => { void change({}) }}>Retry Windows reader</button>}
   </section>
 }

@@ -18,6 +18,7 @@ import { SettingsCog } from './settings-cog.ts'
 import { CapturePrivacy } from './capture-privacy.ts'
 import { HighlightAssistant } from './highlight-assistant.ts'
 import { WindowsAssist } from './windows-assist.ts'
+import { PinPreference } from './pin-preference.ts'
 
 export class OverlayWindow {
   readonly window: BrowserWindow
@@ -30,6 +31,7 @@ export class OverlayWindow {
   readonly capturePrivacy: CapturePrivacy
   readonly highlights: HighlightAssistant
   readonly windowsAssist: WindowsAssist
+  readonly pin: PinPreference
   private automaticBusy = false
   private highlightEnabled: boolean
   private settingsOpen = false
@@ -67,6 +69,7 @@ export class OverlayWindow {
       }
     })
     this.restoreNormalBounds(bounds)
+    this.pin = new PinPreference(this.window, saved.alwaysOnTop)
     this.capturePrivacy.track(this.window)
     this.window.setMenu(null)
     this.window.setOpacity(saved.opacity)
@@ -76,7 +79,7 @@ export class OverlayWindow {
     this.window.once('ready-to-show', () => {
       if (saved.maximized) this.window.maximize()
       this.window.show()
-      if (saved.alwaysOnTop) this.window.setAlwaysOnTop(true, 'pop-up-menu')
+      this.pin.apply()
     })
     this.createTray()
     this.window.on('close', event => {
@@ -133,12 +136,13 @@ export class OverlayWindow {
   }
 
   getState(): DesktopWindowState {
+    const pin = this.pin.state()
     return {
       windowsAssist: this.windowsAssist.state(),
       highlightAssist: this.highlights.state(),
       capturePrivacy: this.capturePrivacy.state(this.window),
       settingsOpen: this.settingsOpen, maximized: this.window.isMaximized(),
-      alwaysOnTop: this.window.isAlwaysOnTop(), visible: this.window.isVisible(),
+      alwaysOnTop: this.pin.requested, alwaysOnTopActive: pin.active, alwaysOnTopError: pin.error, visible: this.window.isVisible(),
       opacity: this.window.getOpacity(),
       shortcut: this.shortcut.preferred, activeShortcut: this.shortcut.active, shortcutError: this.shortcut.error,
       closeToTray: this.tray !== null && !this.tray.isDestroyed(), storageError: this.storageError || this.loadWarning
@@ -174,7 +178,7 @@ export class OverlayWindow {
     const workspace = this.workspaces.getState()
     return { open: this.settingsOpen, attention: Boolean(provider?.status === 'failed' || provider?.signInWarning ||
       provider?.pendingExternalHost || workspace.error || this.storageError || this.loadWarning || this.shortcut.error ||
-      this.capturePrivacy.state(this.window).error || this.highlights?.state().error || this.windowsAssist?.state().error) }
+      this.capturePrivacy.state(this.window).error || this.highlights?.state().error || this.windowsAssist?.state().error || this.pin.state().error) }
   }
 
   private updateCog(): void { this.cog?.update(this.cogState()) }
@@ -200,11 +204,7 @@ export class OverlayWindow {
   }
 
   async setAlwaysOnTop(value: unknown): Promise<DesktopWindowState> {
-    const enabled = requireBoolean(value)
-    // The taskbar-relative floating level can reset topmost state on Windows.
-    // This is the lowest Electron level that avoids that taskbar reordering.
-    this.window.setAlwaysOnTop(enabled, enabled ? 'pop-up-menu' : 'normal')
-    if (this.window.isAlwaysOnTop() !== enabled) throw new Error('Windows could not change Always on top')
+    this.pin.set(value)
     await this.persist()
     return this.getState()
   }
@@ -235,7 +235,7 @@ export class OverlayWindow {
     try {
       const snapshot: SavedWindowState = {
         version: 1, bounds: this.window.getNormalBounds(),
-        alwaysOnTop: this.window.isAlwaysOnTop(), maximized: this.window.isMaximized(),
+        alwaysOnTop: this.pin.requested, maximized: this.window.isMaximized(),
         opacity: this.window.getOpacity(), shortcut: this.shortcut.preferred,
         captureProtection: this.capturePrivacy.requested, highlightAssist: this.highlightEnabled,
         windowsAssist: this.windowsAssist.saved()
@@ -321,7 +321,7 @@ export class OverlayWindow {
     this.trayMenu = Menu.buildFromTemplate([
       { id: 'toggle', label: visible ? 'Hide overlay' : 'Show overlay', click: () => this.toggle() },
       { label: this.shortcut.active ? `Shortcut: ${this.shortcut.active}` : 'Shortcut unavailable — change it in the app', enabled: false },
-      { id: 'always-on-top', label: 'Always on top', type: 'checkbox', checked: this.window.isAlwaysOnTop(),
+      { id: 'always-on-top', label: 'Always on top', type: 'checkbox', checked: this.pin.requested,
         click: item => { void this.setAlwaysOnTop(item.checked) } },
       { id: 'restore-opacity', label: 'Restore opacity to 100%', click: () => { this.setOpacity(1); this.show() } },
       { type: 'separator' },

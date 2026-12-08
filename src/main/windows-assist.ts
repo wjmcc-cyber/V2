@@ -97,17 +97,29 @@ export class WindowsAssist {
     const next = windowsAssistPreferences(value)
     // Revoke immediately; validation or a late callback cannot leave the old watcher running.
     this.stop()
-    this.preferences.enabled = false
     const generation = this.generation
-    for (const app of next.enabled ? next.apps : []) {
-      if (app.path.toLowerCase() === process.execPath.toLowerCase() || !(await stat(app.path)).isFile()) throw new Error('Choose another installed app, not Context Overlay itself.')
-      if (generation !== this.generation) return
+    try {
+      for (const app of next.enabled ? next.apps : []) {
+        if (app.path.toLowerCase() === process.execPath.toLowerCase() || !(await stat(app.path)).isFile()) throw new Error('Choose another installed app, not Context Overlay itself.')
+        if (generation !== this.generation) return
+      }
+    } catch (error) {
+      if (generation === this.generation) {
+        this.error = 'An app permission could not be validated. Your previous preferences were preserved; check the allowed app paths.'
+        this.status = 'Reader unavailable. No new content is being read.'; this.changed()
+      }
+      throw error
     }
     this.preferences = next
     this.error = null; this.seen.clear()
     if (!next.enabled) { this.status = 'Off. No Windows apps are being read.'; this.changed(); return }
-    if (process.platform !== 'win32' || !next.apps.length) { this.preferences.enabled = false; this.status = 'Choose at least one Windows app first.'; this.changed(); return }
+    if (process.platform !== 'win32' || !next.apps.length) { this.status = 'Reading preference is On. Choose at least one installed Windows app to start the reader.'; this.changed(); return }
     this.status = 'Starting Windows selection reader…'
+    try { this.startReader(next, generation) }
+    catch { this.fail('Windows reader could not start. Your enabled preferences remain saved.') }
+  }
+
+  private startReader(next: WindowsAssistPreferences, generation: number): void {
     if (next.ocr) {
       this.registered = this.shortcuts.register(this.ocrKey, () => { void this.readScreen() })
       if (!this.registered) this.error = `${this.ocrKey} is already in use. OCR is unavailable; text selections can still work.`
@@ -123,6 +135,7 @@ export class WindowsAssist {
       if (buffer.length > 50_000) { this.fail('Windows reader returned too much data. Turn this mode off and on to retry.'); return }
       let end: number
       while ((end = buffer.indexOf('\n')) >= 0) {
+        if (generation !== this.generation) return
         const line = buffer.slice(0, end); buffer = buffer.slice(end + 1)
         try {
           const message = JSON.parse(line)
@@ -145,7 +158,7 @@ export class WindowsAssist {
   }
 
   private fail(message: string): void {
-    this.stop(); this.preferences.enabled = false; this.error = message; this.status = 'Paused. No new content is being read.'; this.changed()
+    this.stop(); this.error = message; this.status = 'Enabled preferences are saved, but the reader is currently unavailable. No new content is being read.'; this.changed()
   }
 
   private async accept(message: Record<string, unknown>, generation: number): Promise<void> {

@@ -139,6 +139,7 @@ function App(): React.JSX.Element {
           </button>
           <button type="button" disabled={!windowState?.closeToTray} onClick={() => { void hide() }}>Hide to tray</button>
         </div>
+        {windowState?.alwaysOnTopError && <p role="alert">{windowState.alwaysOnTopError}</p>}
         <div className="opacity-controls">
           <label htmlFor="opacity">Opacity</label>
           <input id="opacity" type="range" min="20" max="100" step="1"
