@@ -428,7 +428,7 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
   await until(async () => await execute("document.querySelector('h1')?.textContent?.endsWith('Settings')") === true, 'local app rendered')
   assert.equal(await execute('typeof require'), 'undefined')
   assert.equal(await execute('typeof process'), 'undefined')
-  assert.equal(await execute('window.contextOverlay.appName'), 'Context Overlay')
+  assert.equal(await execute('window.contextOverlay.appName'), 'Context Overlay V2')
   assert.ok(overlay.tray && !overlay.tray.isDestroyed(), 'Native tray created')
   const expectedPath = join(app.getPath('userData'), 'smoke-expected.json')
   const area = screen.getPrimaryDisplay().workArea

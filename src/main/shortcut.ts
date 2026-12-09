@@ -1,4 +1,4 @@
-export const DEFAULT_SHORTCUT = 'Ctrl+L'
+export const DEFAULT_SHORTCUT = 'Ctrl+Alt+2'
 
 export function parseShortcut(value: unknown): string {
   if (typeof value !== 'string' || value.length > 64) throw new Error('Invalid shortcut')
@@ -45,7 +45,7 @@ export class OverlayShortcut {
       registered = !this.registry.isRegistered(next) && this.registry.register(next, this.toggle)
     } catch { /* Windows can reject an unsupported or reserved combination. */ }
     if (!registered) {
-      this.error = `${next} is unavailable. Choose another shortcut or close the app using it. ${this.active ? `${this.active} still works.` : 'Use the tray or launch the app again to show it.'}`
+      this.error = `${next} is unavailable. Choose another shortcut or close the app using it. ${this.active ? `${this.active} still works.` : 'Use the V2 tray icon to show it.'}`
       return false
     }
     const previous = this.active

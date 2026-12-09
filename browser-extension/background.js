@@ -1,10 +1,10 @@
 /* global chrome, URL */
-const HOST = 'com.context_overlay.highlights'
+const HOST = 'com.context_overlay_v2.highlights'
 
 async function sites() { return (await chrome.storage.local.get({ sites: [] })).sites }
 async function native(message) {
   try { return await chrome.runtime.sendNativeMessage(HOST, message) }
-  catch { return { ok: false, message: 'Chrome helper is not connected. Run the one-time Windows setup and enable highlight mode in Context Overlay.' } }
+  catch { return { ok: false, message: 'Chrome helper is not connected. Run the one-time Windows setup and enable highlight mode in Context Overlay V2.' } }
 }
 async function allowed(sender) {
   if (!sender.tab?.active || sender.frameId !== 0 || !(await chrome.windows.get(sender.tab.windowId)).focused) return false

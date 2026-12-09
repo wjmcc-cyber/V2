@@ -30,7 +30,7 @@ export function WindowsReadingPanel({ state }: { state: WindowsAssistState | und
     <h2>Read chosen Windows apps</h2>
     <p>Allow apps once, then highlight text in them. ChatGPT answers automatically without an overlay click. Selected text is sent to your current chat; existing drafts are preserved.</p>
     <button id="windows-app-browse" type="button" disabled={busy || !state} onClick={() => { void browse() }}>Choose installed app…</button>
-    <p>The app can be closed. Choose its .exe or a desktop/Start menu shortcut. Adding an app enables automatic selections and OCR, and remembers permission for when you open it. Context Overlay must be running.</p>
+    <p>The app can be closed. Choose its .exe or a desktop/Start menu shortcut. Adding an app enables automatic selections and OCR, and remembers permission for when you open it. Context Overlay V2 must be running.</p>
     <button type="button" disabled={busy} onClick={() => { void refresh() }}>Refresh open apps</button>
     <label htmlFor="windows-app-choice">App to allow</label>
     <select id="windows-app-choice" value={selected} disabled={busy || !apps.length} onChange={event => setSelected(event.currentTarget.value)}>

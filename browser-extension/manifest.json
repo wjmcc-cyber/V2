@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Context Overlay Highlights",
+  "name": "Context Overlay V2 Highlights",
   "version": "0.1.0",
-  "description": "Send completed text highlights from sites you allow to your local Context Overlay app.",
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAphQztkzoq3xz414qr8oYK8t0ybrYCpNBIlRT9JzhLhM81/8ABG2RZtWx9FAcVMHtDAMRKs9g8XYTUTuej+vQIbPq/rAvv6qThHPP/CuBwsuqZB11DUyQR0hv/f5gzIVPj3dR+8Si6+vgMd0wdGZnOv8YYXCvxpZu+DKRwFRL1PHDHhTvlorZFW7DetS3NsJQs1cEtd0rWeCafj+J38UJd370ltgQH8uE/AhGbt03lNkyARD5CZWtzWQjc3FKf5s5v8SGv4Ay1zGv7ebHXyBIjV1qIQWsBVxkNcu+MOZSI1G1gGgGMwjUH9cFzV8r7FFTgALzIdyQzgENGRRpHVCJrwIDAQAB",
+  "description": "Send completed text highlights from sites you allow to your local Context Overlay V2 app.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5zI2c2dr1l35SvPBXQz8fRA3mk0SYDkCqE7ATcaUWr9pVyN9pFDJ7/A/UQh97ZfGYBfBLbvOJB6YnGYxIfr8YwvPJ3fHINDVIpvCi6DB5815mzgP1epi0uv0g8uDO/9aWJgxgE8hYhTLlnswtZCSk2tSBH+0UEUDYeKR8Z2aubIGzdWqSWsqBQTh1RniFfUXL5ibtBoM85mU1/LhHuG5KnRlmESwKseCp1Z+7QBERiTcV7Qfpqc7LIC+7QHI9lId/bxr8CIjIIW3jnG+46QUZja0LTIvXjlE3a6tBoy9DPoawyFmMk1CkkqJ8iOhG8hdTvPDZLnEb2fMJTzZ/S9JmwIDAQAB",
   "permissions": [
     "storage",
     "scripting",
@@ -20,7 +20,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Context Overlay Highlights"
+    "default_title": "Context Overlay V2 Highlights"
   },
   "incognito": "not_allowed"
 }

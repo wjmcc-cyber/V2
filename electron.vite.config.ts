@@ -20,6 +20,6 @@ export default defineConfig({
       }
     }],
     build: { minify: true, rollupOptions: { input: { index: resolve('src/renderer/index.html'), cog: resolve('src/renderer/cog.html') } } },
-    server: { host: '127.0.0.1', port: 5173, strictPort: true }
+    server: { host: '127.0.0.1', port: 5174, strictPort: true }
   }
 })

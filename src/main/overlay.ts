@@ -60,10 +60,10 @@ export class OverlayWindow {
     this.restoreMaximized = saved.maximized
     const bounds = fitWindowBounds(saved.bounds, this.workAreas())
     const devUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined
-    if (devUrl && new URL(devUrl).origin !== 'http://127.0.0.1:5173') throw new Error('Unexpected development URL')
-    this.expectedUrl = devUrl || pathToFileURL(join(__dirname, '../renderer/index.html')).href
+    if (devUrl && new URL(devUrl).origin !== 'http://127.0.0.1:5174') throw new Error('Unexpected development URL')
+    this.expectedUrl = devUrl ? new URL(devUrl).href : pathToFileURL(join(__dirname, '../renderer/index.html')).href
     this.window = new BrowserWindow({
-      title: 'Context Overlay', frame: false, ...bounds,
+      title: 'Context Overlay V2', frame: false, ...bounds,
       minWidth: Math.min(MIN_WIDTH, bounds.width), minHeight: Math.min(MIN_HEIGHT, bounds.height),
       alwaysOnTop: false, resizable: true, minimizable: true, maximizable: true,
       backgroundColor: '#101820', show: false, icon: createTrayIcon(),
@@ -319,7 +319,7 @@ export class OverlayWindow {
   private createTray(): void {
     try {
       this.tray = new Tray(createTrayIcon())
-      this.tray.setToolTip('Context Overlay')
+      this.tray.setToolTip('Context Overlay V2')
       this.tray.on('double-click', () => this.show())
       this.updateTray()
     } catch {
@@ -338,7 +338,7 @@ export class OverlayWindow {
         click: item => { void this.setAlwaysOnTop(item.checked) } },
       { id: 'restore-opacity', label: 'Restore opacity to 100%', click: () => { this.setOpacity(1); this.show() } },
       { type: 'separator' },
-      { id: 'quit', label: 'Quit Context Overlay', click: () => app.quit() }
+      { id: 'quit', label: 'Quit Context Overlay V2', click: () => app.quit() }
     ])
     this.tray.setContextMenu(this.trayMenu)
   }

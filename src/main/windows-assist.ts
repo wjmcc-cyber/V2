@@ -100,7 +100,7 @@ export class WindowsAssist {
     const generation = this.generation
     try {
       for (const app of next.enabled ? next.apps : []) {
-        if (app.path.toLowerCase() === process.execPath.toLowerCase() || !(await stat(app.path)).isFile()) throw new Error('Choose another installed app, not Context Overlay itself.')
+        if (app.path.toLowerCase() === process.execPath.toLowerCase() || !(await stat(app.path)).isFile()) throw new Error('Choose another installed app, not Context Overlay V2 itself.')
         if (generation !== this.generation) return
       }
     } catch (error) {

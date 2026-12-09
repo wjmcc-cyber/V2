@@ -6,13 +6,17 @@ import { OverlayWindow } from './overlay.ts'
 import { WindowStore } from './window-store.ts'
 import { WorkspaceStore } from './workspace-store.ts'
 
-app.setName('Context Overlay')
+app.setName('Context Overlay V2')
+app.setAppUserModelId('com.contextoverlay.windows.v2')
+// Separate profiles also give V2 its own single-instance lock and browser session.
+app.setPath('userData', join(app.getPath('appData'), 'Context Overlay V2'))
 
 const smokePhase = !app.isPackaged ? process.argv.find(arg => arg.startsWith('--smoke-test='))?.split('=')[1] : undefined
 if (smokePhase) {
   const directory = process.argv.find(arg => arg.startsWith('--smoke-user-data='))?.slice('--smoke-user-data='.length)
   app.setPath('userData', directory || mkdtempSync(join(tmpdir(), 'context-overlay-smoke-')))
 }
+app.setPath('sessionData', app.getPath('userData'))
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()

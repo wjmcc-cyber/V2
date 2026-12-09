@@ -5,7 +5,7 @@ import type { HighlightState } from './selection'
 import type { AllowedApp, WindowsAssistPreferences, WindowsAssistState } from './windows-assist'
 
 export interface DesktopInfo {
-  readonly appName: 'Context Overlay'
+  readonly appName: 'Context Overlay V2'
   readonly integration: 'ChatGPT'
   getWindowState(): Promise<DesktopWindowState>
   setAlwaysOnTop(value: boolean): Promise<DesktopWindowState>

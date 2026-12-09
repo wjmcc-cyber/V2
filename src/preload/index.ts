@@ -4,7 +4,7 @@ import type { WorkspaceEdit, WorkspaceState } from '../shared/workspaces'
 import type { WindowsAssistPreferences } from '../shared/windows-assist'
 
 const desktopInfo: DesktopInfo = Object.freeze({
-  appName: 'Context Overlay', integration: 'ChatGPT',
+  appName: 'Context Overlay V2', integration: 'ChatGPT',
   getWindowState: () => ipcRenderer.invoke('window:get-state'),
   setAlwaysOnTop: (value: boolean) => ipcRenderer.invoke('window:set-always-on-top', value),
   setStartInTray: (value: boolean) => ipcRenderer.invoke('window:set-start-in-tray', value),

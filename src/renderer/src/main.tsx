@@ -13,7 +13,7 @@ function App(): React.JSX.Element {
   const [startupBusy, setStartupBusy] = useState(false)
   const [captureBusy, setCaptureBusy] = useState(false)
   const [highlightBusy, setHighlightBusy] = useState(false)
-  const [shortcutDraft, setShortcutDraft] = useState('Ctrl+L')
+  const [shortcutDraft, setShortcutDraft] = useState('Ctrl+Alt+2')
   const [shortcutBusy, setShortcutBusy] = useState(false)
   const [shortcutInputError, setShortcutInputError] = useState<string | null>(null)
   const [provider, setProvider] = useState<ProviderState | null>(null)
