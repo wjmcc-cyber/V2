@@ -122,7 +122,7 @@ export class HighlightAssistant {
     try {
       await this.ask(highlightPrompt(request.text), () => this.enabled && generation === this.generation)
       if (generation === this.generation) this.status = 'Question sent. ChatGPT’s answer appears in the overlay.'
-      return { ok: true, message: 'Question sent to ChatGPT in Context Overlay.' }
+      return { ok: true, message: 'Question sent to ChatGPT in Context Overlay V2.' }
     } catch (error) {
       this.seen.delete(fingerprint) // A fresh physical selection can retry; no automatic retry occurs.
       const message = error instanceof Error ? error.message : 'ChatGPT could not accept this highlight.'

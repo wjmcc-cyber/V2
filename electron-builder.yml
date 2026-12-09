@@ -1,5 +1,5 @@
-appId: com.contextoverlay.windows
-productName: Context Overlay
+appId: com.contextoverlay.windows.v2
+productName: Context Overlay V2
 directories:
   output: release
 files:
@@ -19,4 +19,4 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
-  artifactName: Context-Overlay-${version}-${arch}-Setup.${ext}
+  artifactName: Context-Overlay-V2-${version}-${arch}-Setup.${ext}

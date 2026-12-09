@@ -70,7 +70,9 @@ export async function checkHighlights(overlay: OverlayWindow): Promise<void> {
     overlay.hide()
     const result = await nativeRequest('synthetic-request-001', 'What is 2 plus 2?')
     assert.equal(result.ok, true, result.message)
-    assert.equal(overlay.window.isVisible(), true, 'highlight restores the hidden overlay without activating it')
+    assert.equal(overlay.window.isVisible(), false, 'automatic highlight leaves the overlay hidden')
+    assert.equal(overlay.getState().settingsOpen, true, 'automatic highlight preserves Settings')
+    assert.equal(browser.isFocused(), true, 'hidden overlay does not take foreground focus')
     assert.equal(remote.id, originalId)
     assert.equal(await remote.executeJavaScript('window.__highlightSent.length'), 1)
     await remote.executeJavaScript(`(() => {

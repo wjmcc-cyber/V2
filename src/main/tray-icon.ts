@@ -9,9 +9,9 @@ export function createTrayIcon(): Electron.NativeImage {
       const glyph = distance >= 8 && distance <= 11 && !(x > 18 && y > 10 && y < 21)
       const offset = (y * size + x) * 4
       // NativeImage bitmap pixels are BGRA on Windows.
-      bitmap[offset] = glyph ? 204 : 32
-      bitmap[offset + 1] = glyph ? 222 : 24
-      bitmap[offset + 2] = glyph ? 155 : 16
+      bitmap[offset] = glyph ? 255 : 32
+      bitmap[offset + 1] = glyph ? 168 : 24
+      bitmap[offset + 2] = glyph ? 90 : 16
       bitmap[offset + 3] = distance <= 15.5 ? 255 : 0
     }
   }

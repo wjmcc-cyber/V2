@@ -7,6 +7,7 @@ export interface SavedWindowState {
   version: 1
   bounds?: Bounds
   alwaysOnTop: boolean
+  startInTray?: boolean
   maximized: boolean
   opacity: number
   shortcut: string
@@ -17,7 +18,7 @@ export interface SavedWindowState {
 
 export const MIN_WIDTH = 480
 export const MIN_HEIGHT = 400
-export const DEFAULT_STATE: SavedWindowState = { version: 1, alwaysOnTop: false, maximized: false, opacity: 1, shortcut: DEFAULT_SHORTCUT, captureProtection: false, highlightAssist: false, windowsAssist: DEFAULT_WINDOWS_ASSIST }
+export const DEFAULT_STATE: SavedWindowState = { version: 1, alwaysOnTop: false, startInTray: true, maximized: false, opacity: 1, shortcut: DEFAULT_SHORTCUT, captureProtection: false, highlightAssist: false, windowsAssist: DEFAULT_WINDOWS_ASSIST }
 
 export function normalizeOpacity(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Expected finite opacity')
@@ -37,6 +38,7 @@ export function parseWindowState(value: unknown): SavedWindowState {
   if (!value || typeof value !== 'object') throw new Error('Invalid window settings')
   const state = value as Record<string, unknown>
   if (state.version !== 1 || typeof state.alwaysOnTop !== 'boolean' ||
+      (state.startInTray !== undefined && typeof state.startInTray !== 'boolean') ||
       typeof state.maximized !== 'boolean' || (state.bounds !== undefined && !isBounds(state.bounds)) ||
       (state.captureProtection !== undefined && typeof state.captureProtection !== 'boolean') ||
       (state.highlightAssist !== undefined && typeof state.highlightAssist !== 'boolean')) {
@@ -44,6 +46,7 @@ export function parseWindowState(value: unknown): SavedWindowState {
   }
   return {
     version: 1, alwaysOnTop: state.alwaysOnTop, maximized: state.maximized,
+    startInTray: state.startInTray === undefined ? true : state.startInTray as boolean,
     opacity: state.opacity === undefined ? 1 : normalizeOpacity(state.opacity),
     shortcut: state.shortcut === undefined ? DEFAULT_SHORTCUT : parseShortcut(state.shortcut),
     captureProtection: state.captureProtection === undefined ? false : state.captureProtection as boolean,

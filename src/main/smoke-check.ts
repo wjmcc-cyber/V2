@@ -210,9 +210,12 @@ async function checkWorkspaces(overlay: OverlayWindow): Promise<void> {
   await execute(`window.contextOverlay.updateWorkspace('${selected}', { notes: 'Retained through failed Quit' })`)
   overlay.hide()
   app.quit()
-  await until(() => Boolean(overlay.workspaces.getState().error) && window.isVisible(), 'failed save cancels Quit with edits available')
+  await until(() => Boolean(overlay.workspaces.getState().error), 'failed save cancels Quit with edits available')
+  assert.equal(window.isVisible(), false, 'failed save does not raise a hidden overlay')
   assert.equal(window.isDestroyed(), false)
   assert.equal(overlay.workspaces.getState().saving, true)
+  clickTray(overlay, 'toggle')
+  await until(() => window.isVisible(), 'tray opens retained edits after failed Quit')
   await rmdir(overlay.workspaces.path)
   await execute('window.contextOverlay.saveWorkspaces()')
   assert.equal(overlay.workspaces.getState().saving, false)
@@ -425,10 +428,16 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
   await until(async () => await execute("document.querySelector('h1')?.textContent?.endsWith('Settings')") === true, 'local app rendered')
   assert.equal(await execute('typeof require'), 'undefined')
   assert.equal(await execute('typeof process'), 'undefined')
-  assert.equal(await execute('window.contextOverlay.appName'), 'Context Overlay')
+  assert.equal(await execute('window.contextOverlay.appName'), 'Context Overlay V2')
   assert.ok(overlay.tray && !overlay.tray.isDestroyed(), 'Native tray created')
   const expectedPath = join(app.getPath('userData'), 'smoke-expected.json')
   const area = screen.getPrimaryDisplay().workArea
+  assert.equal(window.isAlwaysOnTop(), false, 'Always on top starts off, including with an old saved pin')
+  if (overlay.getState().startInTray) {
+    assert.equal(window.isVisible(), false, 'startup stays hidden, including when saved maximized')
+    assert.equal(window.isFocused(), false, 'startup does not take focus')
+    clickTray(overlay, 'toggle')
+  }
   await until(() => window.isVisible(), 'native window visible')
   if (phase === 'highlights') {
     const { checkHighlights } = await import('./highlight-smoke.ts')
@@ -515,6 +524,14 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
 
   if (phase === 'write') {
     await until(async () => await execute("document.querySelector('button[aria-label=\"Always on top\"]')?.disabled") === false, 'initial toolbar enabled')
+    assert.equal(await execute("window.contextOverlay.setStartInTray('false').then(() => false, () => true)"), true)
+    await execute("document.querySelector('#start-in-tray').click()")
+    await until(() => !overlay.getState().startInTray, 'startup UI disables tray startup')
+    await until(async () => !(await execute("document.querySelector('#start-in-tray').disabled")), 'startup preference saved')
+    assert.equal(JSON.parse(await readFile(join(app.getPath('userData'), 'window.json'), 'utf8')).startInTray, false)
+    await execute("document.querySelector('#start-in-tray').click()")
+    await until(() => overlay.getState().startInTray, 'startup UI enables tray startup')
+    await until(async () => !(await execute("document.querySelector('#start-in-tray').disabled")), 'startup preference saved again')
     await checkOpacity(overlay)
     await checkShortcut(overlay)
     await checkCapturePrivacy(overlay)
@@ -599,14 +616,14 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     await overlay.setHighlightAssist(false)
     await until(() => window.isMaximized(), 'native window maximizes')
     assert.ok(Object.entries(window.getNormalBounds()).every(([key, value]) => Math.abs(value - expected[key]) <= 1), 'Bounds survive a new process within display rounding')
-    assert.equal(window.isAlwaysOnTop(), true, 'Always on top survives a new process')
+    assert.equal(window.isAlwaysOnTop(), false, 'Always on top stays off in a new process')
     assert.ok(Math.abs(window.getOpacity() - 0.5) < 0.005, 'Opacity survives a new process')
     await until(async () => await execute("document.querySelector('output').textContent") === '50%', 'restarted opacity display')
     assert.equal(overlay.getState().storageError, null)
     assert.equal(overlay.getState().shortcut, 'Ctrl+Alt+Shift+F12')
     assert.equal(globalShortcut.isRegistered('Ctrl+Alt+Shift+F12'), true)
     app.once('will-quit', () => assert.equal(globalShortcut.isRegistered('Ctrl+Alt+Shift+F12'), false, 'Quit unregisters the shortcut'))
-    console.log('Desktop restart check passed: normal bounds, maximized state and pin restored; requesting tray Quit.')
+    console.log('Desktop restart check passed: hidden startup, deferred maximization, normal bounds and pin off; requesting tray Quit.')
     clickTray(overlay, 'quit')
     return true
   } else if (phase === 'offscreen') {

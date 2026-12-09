@@ -35,7 +35,7 @@ export async function forward(configPath, message) {
       response += data.toString('utf8')
       if (response.length > 4_000) { socket.destroy(); reject(new Error('Invalid local response.')) }
     })
-    socket.on('error', () => { clearTimeout(timer); reject(new Error('Open Context Overlay and enable automatic highlighted-text questions.')) })
+    socket.on('error', () => { clearTimeout(timer); reject(new Error('Open Context Overlay V2 and enable automatic highlighted-text questions.')) })
     socket.on('end', () => {
       clearTimeout(timer)
       try { resolve(JSON.parse(response)) } catch { reject(new Error('The local connection ended. Check ChatGPT; no retry was made.')) }
@@ -67,7 +67,7 @@ async function run() {
         try {
           const message = JSON.parse(buffer.subarray(4, 4 + buffer.readUInt32LE()).toString('utf8'))
           respond(await forward(config, message))
-        } catch { respond({ ok: false, message: 'Open Context Overlay, enable highlight mode and check the conversation before selecting again. No automatic retry was made.' }) }
+        } catch { respond({ ok: false, message: 'Open Context Overlay V2, enable highlight mode and check the conversation before selecting again. No automatic retry was made.' }) }
       })()
     })
   } catch { respond({ ok: false, message: 'Browser helper setup is incomplete or the extension origin is not allowed.' }) }

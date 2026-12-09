@@ -8,7 +8,7 @@ import { extensionId, nativeFrame } from '../browser-host/native-host.mjs'
 
 test('Chrome helper identity is pinned, asks for site access only when enabled, and has no browsing/clipboard permissions', async () => {
   const manifest = JSON.parse(await readFile(new URL('../browser-extension/manifest.json', import.meta.url), 'utf8'))
-  assert.equal(extensionId(manifest.key), 'ngkbgeklpjceldddhgklkejfcombglej')
+  assert.equal(extensionId(manifest.key), 'najinalcmppkfacjakcbfcaimooolhgo')
   assert.equal(manifest.manifest_version, 3)
   assert.equal(manifest.content_scripts, undefined)
   assert.equal(manifest.host_permissions, undefined)

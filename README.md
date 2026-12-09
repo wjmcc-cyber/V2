@@ -1,3 +1,9 @@
+# Context Overlay V2
+
+V2 runs independently alongside the original Context Overlay. Double-click `Launch-V2.cmd` to start the built desktop app, then open the blue V2 tray icon or press **Ctrl+Alt+2**. The original app and its shortcut continue to work. V2 has its own `%APPDATA%/Context Overlay V2` settings, workspaces and ChatGPT sign-in; sign in separately the first time. Its installer has a separate application ID and product name.
+
+For development, run `npm run dev`; V2 uses `http://127.0.0.1:5174`. This URL serves the renderer; the full app runs in Electron. The V2 Chrome highlight helper also has a separate extension identity and native host, so its optional setup cannot overwrite the original helper.
+
 # Context Overlay
 
 A personal Windows desktop app for ChatGPT and reusable project context.
@@ -84,7 +90,7 @@ Open the white cog and use **Exclude overlay from supported screen captures**. I
 3. Use your normal ChatGPT account and subscription. The app does not copy an existing Chrome login or include a subscription.
 4. To verify persistence, choose **Quit Context Overlay** from the tray, launch again, and confirm that ChatGPT still recognizes your account. Website session expiry can still require signing in again.
 
-The embedded ChatGPT view and its sign-in popups share `persist:context-overlay-chatgpt`, separate from the trusted local app UI. Chromium stores the profile under `%APPDATA%\Context Overlay\Partitions\context-overlay-chatgpt`. The app flushes browser storage before a normal Quit. Hiding, showing and resizing keep the existing browser view alive.
+The embedded ChatGPT view and its sign-in popups share `persist:context-overlay-chatgpt`, separate from the trusted local app UI. Chromium stores the profile under `%APPDATA%\Context Overlay V2\Partitions\context-overlay-chatgpt`. The app flushes browser storage before a normal Quit. Hiding, showing and resizing keep the existing browser view alive.
 
 **Back** navigates within the embedded site. **Reload ChatGPT** reloads its current page; after a loading failure, **Retry ChatGPT** opens the ChatGPT home page to recover. The main conversation area is a native `WebContentsView`, not an iframe. ChatGPT fills the frameless window by default. Click the small white cog at the top right to open all controls: workspaces, imports/context, opacity, shortcuts, navigation and window actions. Click it again, Close settings, or Escape to return to the chat. On small windows the scrollable settings panel temporarily fills the window; opening it preserves the existing chat. Drag the Settings heading to move the window, and drag the window edges to resize. Minimize, Maximize/Restore, Close window and Quit app are inside Settings. Close window hides to the tray; Quit app saves and exits.
 
@@ -103,21 +109,23 @@ Camera, microphone, location, device access and notifications are denied in the 
 ## Window and tray controls
 
 - Drag the Windows title bar or app header, and resize from the window edges. The normal minimum size is 480 × 400; a smaller display work area takes precedence so the window remains reachable.
-- Toggle **Always on top** in the toolbar or tray menu to keep the overlay above normal application windows. It defaults to off and is saved across restarts.
+- **Start in tray** is enabled by default, including for older settings. Launching keeps the overlay hidden; use the tray's **Show overlay**, double-click the tray icon, or press the configured shortcut to open it. Turn off **Start in tray** in Settings to open it automatically on future launches. Saved maximization is restored only when the window opens.
+- Toggle **Always on top** in the toolbar or tray menu to keep the overlay above normal application windows for the current session. It starts off each launch, even if it was previously enabled.
+- Automatic highlighted-text questions keep the overlay's current visibility and focus. They do not open it, raise it, or close Settings. Launching another instance also leaves visibility unchanged.
 - Drag **Opacity** between 20% and 100%, or focus it and use the arrow keys. The percentage updates live; **Reset to 100%** restores full opacity. Windows applies opacity to the entire native window, including ChatGPT. The setting defaults to 100% and survives hide/show and restarts.
 - **Hide to tray** or the title-bar close button hides the existing window without resetting its page. Minimize uses the normal Windows taskbar behavior.
 - Right-click the mint C tray icon for **Show overlay / Hide overlay**, **Always on top**, **Restore opacity to 100%**, and **Quit Context Overlay**. Opacity recovery restores full opacity and shows/focuses the window, even when hidden or minimized. Double-click the tray icon to restore and focus the window. Windows may place this icon under the taskbar's hidden-icons arrow.
 - **Quit Context Overlay** saves settings and exits. If tray creation fails, Hide is disabled and closing quits safely instead.
 - Size, position and maximized state are saved. If monitors or display scaling change, the window is fitted inside an available display work area.
-- Launching another copy brings the existing overlay forward instead of opening another window.
+- Launching V2 again keeps its current visibility. The original Context Overlay can run independently alongside V2.
 
 ### Show/hide keyboard shortcut
 
-Press **Ctrl+L** to hide a visible overlay; press it again to show and focus it. A minimized overlay is restored. The same ChatGPT view stays alive, preserving its page and draft. The app must be running; the shortcut cannot start a fully exited app. If the tray is unavailable, the toggle minimizes instead of hiding, keeping taskbar recovery available.
+Press **Ctrl+Alt+2** to hide a visible overlay; press it again to show and focus it. A minimized overlay is restored. The same ChatGPT view stays alive, preserving its page and draft. The app must be running; the shortcut cannot start a fully exited app. If the tray is unavailable, the toggle minimizes instead of hiding, keeping taskbar recovery available.
 
-Expand **Keyboard shortcut** below the opacity slider to type another combination and choose **Save shortcut**. **Use Ctrl+Shift+Space** applies the original specification's alternative. Supported combinations use Ctrl or Alt, optional Shift, and a letter, digit, Space or F1–F24. The preference is saved across restarts; old settings migrate to Ctrl+L.
+Expand **Keyboard shortcut** below the opacity slider to type another combination and choose **Save shortcut**. **Use Ctrl+Shift+Space** applies the original specification's alternative. Supported combinations use Ctrl or Alt, optional Shift, and a letter, digit, Space or F1–F24. The preference is saved across restarts; settings without a shortcut use Ctrl+Alt+2.
 
-Ctrl+L takes precedence over other applications' normal Ctrl+L action while registered (for example, focusing a browser address bar). Pick another combination if you want to keep that behavior. If Windows refuses a binding because another app owns it, a visible warning explains recovery and the previous working binding remains active. A failed startup binding can be retried by saving it again, or replaced. Tray Show and launching the app again remain available. Quit releases the app's binding. Registration follows Electron's [global shortcut API](https://www.electronjs.org/docs/latest/api/global-shortcut).
+Ctrl+L takes precedence over other applications' normal Ctrl+L action while registered (for example, focusing a browser address bar). Pick another combination if you want to keep that behavior. If Windows refuses a binding because another app owns it, a visible warning explains recovery and the previous working binding remains active. A failed startup binding can be retried by saving it again, or replaced. Tray Show remains available. Quit releases the app's binding. Registration follows Electron's [global shortcut API](https://www.electronjs.org/docs/latest/api/global-shortcut).
 
 Opacity changes pass through validated main-process IPC to Electron's [native window opacity API](https://www.electronjs.org/docs/latest/api/browser-window#winsetopacityopacity-windows-macos). Finite values are clamped to 20–100%; nonnumeric/nonfinite inputs are rejected. Disk writes are debounced while dragging and flushed on hide or Quit. Older settings without opacity migrate to 100%.
 
@@ -132,7 +140,7 @@ Choose a workspace in the toolbar and select **Edit workspaces**. The editor sit
 - **Delete workspace…** opens a confirmation with Cancel. The last workspace cannot be deleted. Deletion removes that workspace's record and cleans its unshared imported copies after metadata is saved. It does not delete ChatGPT conversations, source files or other workspaces. If saving/cleanup fails, copies are retained and a notice explains the result.
 - Automatic preparation and submission preferences are stored but inactive until chunk 9; both start off. Manual Preview context and Copy context are available. Workspace context is not automatically inserted, attached or sent. The separate opt-in Chrome highlight mode can submit selected-text questions. Imported files remain local references until you use the provider's own attachment flow.
 
-Data is saved to `%APPDATA%\Context Overlay\workspaces.json`, outside Git, using serialized same-directory temporary writes and atomic replacement. The file is limited to 8 MiB. Attachment references use opaque IDs and validated metadata, not renderer-supplied filesystem paths.
+Data is saved to `%APPDATA%\Context Overlay V2\workspaces.json`, outside Git, using serialized same-directory temporary writes and atomic replacement. The file is limited to 8 MiB. Attachment references use opaque IDs and validated metadata, not renderer-supplied filesystem paths.
 
 If saving fails, edits remain in memory and **Retry saving** is available. A normal Quit retries saving; if workspace changes still cannot be saved, the app stays open and shows the error. If the existing JSON is unreadable, malformed or oversized, it remains untouched and workspace editing is disabled. Quit, back up that file, resolve the file problem, then restart. Do not delete personal data as a first troubleshooting step.
 
@@ -156,7 +164,7 @@ If saving fails, edits remain in memory and **Retry saving** is available. A nor
 
 Text supports strict UTF-8 and BOM-marked UTF-16, with normalized line endings. Mozilla PDF.js extracts selectable text; there is no OCR, password prompt or PDF script execution feature. Encrypted, malformed, empty and text/page-limit documents retain their original copies with a visible warning, no usable text and selection off. Content is not silently truncated and marked complete. Oversized files, unsupported extensions, nonlocal/UNC paths, folders, symbolic links and mismatched PDF/image signatures are rejected before being added. Signature checks identify the expected format; they are not a full image-integrity scan.
 
-Copies live under `%APPDATA%\Context Overlay\imports\<opaque-ID>\original\<filename>`; extracted text is in the same ID folder's `text.txt`. Workspace JSON stores metadata and opaque IDs, never source paths or extracted text. Import processing is serialized and asynchronous; text/PDF parsing runs in a resource-limited worker so the UI remains available. Library diagnostics are suppressed instead of logging document content. Quit cancels unfinished imports, cleans partial copies, then flushes workspace metadata; completed imports remain saved. Switching workspaces does not redirect an in-progress import to a different workspace.
+Copies live under `%APPDATA%\Context Overlay V2\imports\<opaque-ID>\original\<filename>`; extracted text is in the same ID folder's `text.txt`. Workspace JSON stores metadata and opaque IDs, never source paths or extracted text. Import processing is serialized and asynchronous; text/PDF parsing runs in a resource-limited worker so the UI remains available. Library diagnostics are suppressed instead of logging document content. Quit cancels unfinished imports, cleans partial copies, then flushes workspace metadata; completed imports remain saved. Switching workspaces does not redirect an in-progress import to a different workspace.
 
 ## Manual context preview and copying
 
@@ -188,7 +196,7 @@ Electron's user-data directory is `%APPDATA%\Context Overlay`. Window preference
 
 - **Node or npm not found:** install Node.js 24 LTS and reopen the terminal.
 - **PowerShell blocks npm.ps1:** use `npm.cmd` as shown above.
-- **Port 5173 is occupied:** stop the conflicting development server and retry; a fixed loopback origin is deliberate.
+- **Port 5174 is occupied:** stop the conflicting development server and retry; a fixed loopback origin is deliberate.
 - **Blank window or build error:** run `npm.cmd ci`, then `npm.cmd run build`, and inspect the terminal error.
 - **ChatGPT fails to load:** check your connection, use Retry ChatGPT, or Open in browser. A service/browser restriction is a provider-dependent limitation; no account login is claimed as verified just because the page loaded.
 - **The app disappeared after closing:** check the tray or its hidden-icons arrow; choose Show overlay. Launching the app again also restores the existing window.
