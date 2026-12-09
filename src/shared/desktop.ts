@@ -9,6 +9,7 @@ export interface DesktopInfo {
   readonly integration: 'ChatGPT'
   getWindowState(): Promise<DesktopWindowState>
   setAlwaysOnTop(value: boolean): Promise<DesktopWindowState>
+  setStartInTray(value: boolean): Promise<DesktopWindowState>
   setOpacity(value: number): Promise<DesktopWindowState>
   setCaptureProtection(value: boolean): Promise<DesktopWindowState>
   setHighlightAssist(value: boolean): Promise<void>
@@ -66,6 +67,7 @@ export interface CapturePrivacyState {
 }
 
 export interface DesktopWindowState {
+  startInTray: boolean
   windowsAssist: WindowsAssistState
   highlightAssist: HighlightState
   capturePrivacy: CapturePrivacyState

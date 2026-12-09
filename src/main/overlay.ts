@@ -33,6 +33,8 @@ export class OverlayWindow {
   readonly windowsAssist: WindowsAssist
   readonly pin: PinPreference
   private automaticBusy = false
+  private startInTray: boolean
+  private restoreMaximized: boolean
   private highlightEnabled: boolean
   private settingsOpen = false
   tray: Tray | null = null
@@ -54,6 +56,8 @@ export class OverlayWindow {
     this.loadWarning = error
     this.capturePrivacy = new CapturePrivacy(saved.captureProtection)
     this.highlightEnabled = saved.highlightAssist
+    this.startInTray = saved.startInTray ?? true
+    this.restoreMaximized = saved.maximized
     const bounds = fitWindowBounds(saved.bounds, this.workAreas())
     const devUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined
     if (devUrl && new URL(devUrl).origin !== 'http://127.0.0.1:5173') throw new Error('Unexpected development URL')
@@ -61,7 +65,7 @@ export class OverlayWindow {
     this.window = new BrowserWindow({
       title: 'Context Overlay', frame: false, ...bounds,
       minWidth: Math.min(MIN_WIDTH, bounds.width), minHeight: Math.min(MIN_HEIGHT, bounds.height),
-      alwaysOnTop: saved.alwaysOnTop, resizable: true, minimizable: true, maximizable: true,
+      alwaysOnTop: false, resizable: true, minimizable: true, maximizable: true,
       backgroundColor: '#101820', show: false, icon: createTrayIcon(),
       webPreferences: {
         preload: join(__dirname, '../preload/index.cjs'),
@@ -69,7 +73,8 @@ export class OverlayWindow {
       }
     })
     this.restoreNormalBounds(bounds)
-    this.pin = new PinPreference(this.window, saved.alwaysOnTop)
+    // Pinning is an explicit choice for this session, never reapplied on launch.
+    this.pin = new PinPreference(this.window, false)
     this.capturePrivacy.track(this.window)
     this.window.setMenu(null)
     this.window.setOpacity(saved.opacity)
@@ -77,9 +82,8 @@ export class OverlayWindow {
     this.window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     this.window.webContents.on('will-navigate', event => event.preventDefault())
     this.window.once('ready-to-show', () => {
-      if (saved.maximized) this.window.maximize()
-      this.window.show()
       this.pin.apply()
+      if (!this.startInTray) this.show()
     })
     this.createTray()
     this.window.on('close', event => {
@@ -138,6 +142,7 @@ export class OverlayWindow {
   getState(): DesktopWindowState {
     const pin = this.pin.state()
     return {
+      startInTray: this.startInTray,
       windowsAssist: this.windowsAssist.state(),
       highlightAssist: this.highlights.state(),
       capturePrivacy: this.capturePrivacy.state(this.window),
@@ -154,9 +159,6 @@ export class OverlayWindow {
     if (this.automaticBusy) throw new Error('Another automatic question is being prepared. Nothing was queued; select again when ChatGPT is ready.')
     this.automaticBusy = true
     try {
-      this.setSettingsOpen(false)
-      this.window.showInactive()
-      this.window.moveTop()
       await this.provider.askHighlight(prompt, active)
     } finally { this.automaticBusy = false }
   }
@@ -164,6 +166,10 @@ export class OverlayWindow {
   show(): void {
     if (this.window.isMinimized()) this.window.restore()
     this.repairDisplay()
+    if (this.restoreMaximized) {
+      this.restoreMaximized = false
+      this.window.maximize()
+    }
     this.window.show()
     this.window.focus()
   }
@@ -209,6 +215,12 @@ export class OverlayWindow {
     return this.getState()
   }
 
+  async setStartInTray(value: unknown): Promise<DesktopWindowState> {
+    this.startInTray = requireBoolean(value)
+    await this.persist()
+    return this.getState()
+  }
+
   setOpacity(value: unknown): DesktopWindowState {
     this.window.setOpacity(normalizeOpacity(value))
     this.scheduleSave()
@@ -235,7 +247,8 @@ export class OverlayWindow {
     try {
       const snapshot: SavedWindowState = {
         version: 1, bounds: this.window.getNormalBounds(),
-        alwaysOnTop: this.pin.requested, maximized: this.window.isMaximized(),
+        alwaysOnTop: this.pin.requested, startInTray: this.startInTray,
+        maximized: this.restoreMaximized || this.window.isMaximized(),
         opacity: this.window.getOpacity(), shortcut: this.shortcut.preferred,
         captureProtection: this.capturePrivacy.requested, highlightAssist: this.highlightEnabled,
         windowsAssist: this.windowsAssist.saved()
@@ -400,6 +413,11 @@ export class OverlayWindow {
       trusted(event)
       if (args.length !== 1) throw new Error('Expected one boolean')
       return this.setAlwaysOnTop(args[0])
+    })
+    ipcMain.handle('window:set-start-in-tray', (event, ...args: unknown[]) => {
+      trusted(event)
+      if (args.length !== 1) throw new Error('Expected one boolean')
+      return this.setStartInTray(args[0])
     })
     ipcMain.handle('window:hide', (event, ...args: unknown[]) => {
       trusted(event); noArguments(args); this.hide()

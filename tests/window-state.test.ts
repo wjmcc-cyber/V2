@@ -56,6 +56,17 @@ test('highlight mode defaults off and rejects ambiguous saved preferences', () =
   for (const highlightAssist of ['true', 1, null, {}]) assert.throws(() => parseWindowState({ ...DEFAULT_STATE, highlightAssist }))
 })
 
+test('start in tray defaults on for old settings and preserves explicit choices', () => {
+  assert.equal(DEFAULT_STATE.startInTray, true)
+  assert.equal(parseWindowState({ version: 1, alwaysOnTop: false, maximized: true }).startInTray, true)
+  for (const startInTray of [false, true]) {
+    assert.equal(parseWindowState({ ...DEFAULT_STATE, startInTray }).startInTray, startInTray)
+  }
+  for (const startInTray of ['false', 0, null, {}]) {
+    assert.throws(() => parseWindowState({ ...DEFAULT_STATE, startInTray }))
+  }
+})
+
 test('capture privacy defaults off for old settings, accepts booleans and rejects ambiguous values', () => {
   assert.equal(DEFAULT_STATE.captureProtection, false)
   assert.equal(parseWindowState({ ...DEFAULT_STATE, captureProtection: true }).captureProtection, true)

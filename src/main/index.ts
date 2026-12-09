@@ -21,8 +21,8 @@ if (!app.requestSingleInstanceLock()) {
   let quitting = false
   let savingBeforeQuit = false
 
-  app.on('second-instance', () => overlay?.show())
-  app.on('activate', () => overlay?.show())
+  // Relaunching must not raise the overlay; use the tray or global shortcut.
+  app.on('second-instance', () => {})
   app.on('before-quit', (event) => {
     if (quitting || !overlay) return
     event.preventDefault()
@@ -35,7 +35,6 @@ if (!app.requestSingleInstanceLock()) {
       if (overlay?.workspaces.getState().saving) {
         savingBeforeQuit = false
         overlay.imports.resume()
-        overlay.show()
         return // Keep unsaved personal edits available for retry rather than discarding them.
       }
       quitting = true

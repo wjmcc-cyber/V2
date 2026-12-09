@@ -10,6 +10,7 @@ function App(): React.JSX.Element {
   const [windowState, setWindowState] = useState<DesktopWindowState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [startupBusy, setStartupBusy] = useState(false)
   const [captureBusy, setCaptureBusy] = useState(false)
   const [highlightBusy, setHighlightBusy] = useState(false)
   const [shortcutDraft, setShortcutDraft] = useState('Ctrl+L')
@@ -140,6 +141,20 @@ function App(): React.JSX.Element {
           <button type="button" disabled={!windowState?.closeToTray} onClick={() => { void hide() }}>Hide to tray</button>
         </div>
         {windowState?.alwaysOnTopError && <p role="alert">{windowState.alwaysOnTopError}</p>}
+        <section className="capture-settings" aria-label="Startup">
+          <label htmlFor="start-in-tray">
+            <input id="start-in-tray" type="checkbox" checked={windowState?.startInTray ?? true}
+              disabled={!windowState || startupBusy} onChange={event => {
+                const enabled = event.currentTarget.checked
+                setStartupBusy(true)
+                void window.contextOverlay.setStartInTray(enabled)
+                  .catch(() => setError('Startup preference could not be changed. Please try again.'))
+                  .finally(() => setStartupBusy(false))
+              }} />
+            Start in tray
+          </label>
+          <p>On the next launch, keep the overlay hidden until you choose Show overlay in the tray or use the shortcut. Automatic questions keep the current window visibility and focus. Always on top starts off each session.</p>
+        </section>
         <div className="opacity-controls">
           <label htmlFor="opacity">Opacity</label>
           <input id="opacity" type="range" min="20" max="100" step="1"

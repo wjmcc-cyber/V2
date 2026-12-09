@@ -7,6 +7,7 @@ const desktopInfo: DesktopInfo = Object.freeze({
   appName: 'Context Overlay', integration: 'ChatGPT',
   getWindowState: () => ipcRenderer.invoke('window:get-state'),
   setAlwaysOnTop: (value: boolean) => ipcRenderer.invoke('window:set-always-on-top', value),
+  setStartInTray: (value: boolean) => ipcRenderer.invoke('window:set-start-in-tray', value),
   setOpacity: (value: number) => ipcRenderer.invoke('window:set-opacity', value),
   setCaptureProtection: (value: boolean) => ipcRenderer.invoke('window:set-capture-protection', value),
   setHighlightAssist: (value: boolean) => ipcRenderer.invoke('window:set-highlight-assist', value),
